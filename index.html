@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#141517" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<title>Iron Routine</title>
+<style>
+  :root {
+    --bg: #141517; --panel: #1E2023; --line: #2E3136;
+    --chalk: #E9E5DB; --dim: #8B8E94;
+    --kb: #F2B705; --bb: #7A8450; --rest: #4A6B8A;
+  }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: var(--bg); color: var(--chalk);
+    font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+    max-width: 480px; margin: 0 auto; padding: 20px 18px 40px;
+    min-height: 100vh;
+  }
+  .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 20px; }
+  .eyebrow { font-size: 12px; letter-spacing: 0.18em; color: var(--dim); }
+  .date { font-size: 22px; font-weight: 800; margin-top: 2px; }
+  .ghost {
+    background: none; border: 1px solid var(--line); color: var(--chalk);
+    border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; font-family: inherit;
+  }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+  .plan-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .badge {
+    width: 52px; height: 52px; border-radius: 50%; color: #141517;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; flex-shrink: 0; box-shadow: inset 0 -4px 0 rgba(0,0,0,0.25);
+  }
+  .title { font-size: 20px; font-weight: 800; }
+  .sub { font-size: 13px; color: var(--dim); }
+  .move { display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
+  .move:first-of-type { border-top: none; }
+  .move b { font-weight: 600; }
+  .cue { margin-top: 12px; font-size: 13px; color: var(--dim); line-height: 1.6; padding-left: 10px; }
+  .counter { text-align: center; }
+  .label { font-size: 12px; letter-spacing: 0.15em; color: var(--dim); margin-bottom: 4px; }
+  .big { font-size: 60px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .big small { font-size: 26px; color: var(--dim); font-weight: 900; }
+  .primary {
+    width: 100%; margin-top: 10px; color: #141517; border: none; border-radius: 12px;
+    padding: 16px 0; font-size: 17px; font-weight: 800; cursor: pointer; font-family: inherit;
+  }
+  .link { background: none; border: none; color: var(--dim); font-size: 13px; cursor: pointer; text-decoration: underline; font-family: inherit; }
+  .feels { display: flex; gap: 8px; justify-content: center; margin: 12px 0; }
+  .feel {
+    padding: 8px 16px; border-radius: 20px; border: 1px solid var(--line);
+    background: none; color: var(--chalk); font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit;
+  }
+  .stats { display: flex; gap: 12px; }
+  .stat { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 6px; text-align: center; }
+  .stat .n { font-size: 24px; font-weight: 900; }
+  .stat .t { font-size: 11px; color: var(--dim); }
+  .log { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; margin-left: 10px; }
+  .empty { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 32px; text-align: center; color: var(--dim); font-size: 14px; }
+  .done-msg { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+  .session-line { font-size: 14px; color: var(--chalk); margin-bottom: 12px; }
+  .body-row { display: flex; gap: 10px; align-items: flex-end; }
+  .field { flex: 1; }
+  .field label { display: block; font-size: 12px; color: var(--dim); margin-bottom: 5px; }
+  .field input {
+    width: 100%; background: var(--bg); border: 1px solid var(--line); color: var(--chalk);
+    border-radius: 10px; padding: 11px 12px; font-size: 16px; font-family: inherit; font-weight: 700;
+  }
+  .field input:focus { outline: none; border-color: var(--kb); }
+  .save-btn {
+    background: none; border: 1px solid var(--line); color: var(--chalk); border-radius: 10px;
+    padding: 11px 16px; font-size: 14px; font-weight: 700; cursor: pointer; font-family: inherit;
+  }
+  .bmi-line { font-size: 12px; color: var(--dim); margin-top: 10px; }
+  .round-times { font-size: 12px; color: var(--dim); margin-top: 8px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ── 저장 키
+const KEY_START = "iron:start", KEY_LOGS = "iron:logs", KEY_PROFILE = "iron:profile";
+const DAY_NAMES = ["일","월","화","수","목","금","토"];
+
+// ── 상태
+let view = "today";
+let mode = "idle";            // idle | work | rest
+let doneRounds = 0;
+let workSec = 0;              // KB: 라운드 경과(스톱워치)
+let workT = 0;                // BB: 피리어드 남은 시간(카운트다운)
+let restT = 0;                // 휴식 남은 시간
+let totalSec = 0;             // 세션 총 시간 (운동+휴식)
+let roundSecs = [];           // 라운드별 운동 시간
+let feel = null, savedToday = false, tick = null;
+
+const today = new Date();
+const todayKey = fmt(today);
+function fmt(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function mmss(s){ return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
+
+let startDate = localStorage.getItem(KEY_START);
+if (!startDate) { startDate = todayKey; localStorage.setItem(KEY_START, startDate); }
+let logs = [];
+try { logs = JSON.parse(localStorage.getItem(KEY_LOGS) || "[]"); } catch(e){ logs = []; }
+savedToday = logs.some(l => l.date === todayKey);
+let profile = { height: null, weight: null };
+try { profile = Object.assign(profile, JSON.parse(localStorage.getItem(KEY_PROFILE) || "{}")); } catch(e){}
+
+const week = Math.max(0, Math.floor((new Date(todayKey) - new Date(startDate)) / (7*864e5)));
+
+// ── 오늘의 계획 (MET: 운동 강도 계수 — 칼로리 = MET × 체중kg × 시간h)
+function planFor(d, wk){
+  const day = d.getDay();
+  // 매월 마지막 수요일 = 매치 테스트 13' 풀버전 (월간 벤치마크)
+  const lastDayOfMonth = new Date(d.getFullYear(), d.getMonth()+1, 0).getDate();
+  const isLastWed = day === 3 && (d.getDate() + 7 > lastDayOfMonth);
+  if (day === 1 || day === 5) return {
+    type:"KB", title:"케틀벨 · 강", color:"#F2B705", weight:"16kg",
+    rounds: Math.min(5+wk, 10), rest:60, unit:"라운드", met:9.8,
+    moves:[{n:"투핸드 스윙",r:"10회"},{n:"클린 & 프레스",r:"좌 3 · 우 3"}],
+    cue:"허리가 아니라 엉덩이로 튕긴다. 프레스는 몸통 조이고 수직으로."
+  };
+  if (isLastWed) return {
+    type:"BB", title:"매치 테스트 13'", color:"#7A8450", weight:"백",
+    rounds:3, rest:60, workSec:180, unit:"피리어드", met:10.3,
+    moves:[{n:"워밍업 · 가벼운 스핀",r:"2분"},{n:"① 스핀",r:"좌 10 · 우 10"},{n:"② 스윙 스내치",r:"10회"},{n:"③ 암 토스",r:"좌 10 · 우 10"},{n:"④ 푸시업",r:"10회"}],
+    cue:"월간 시험날. ①~④를 3분 안에 최대한 여러 바퀴 — 지난달 바퀴 수를 이기면 합격."
+  };
+  if (day === 3) return {
+    type:"SNA", title:"스윙 스내치 · 강", color:"#7A8450", weight:"백",
+    rounds: Math.min(4+wk, 8), rest:60, unit:"라운드", met:9.0,
+    moves:[{n:"스윙 스내치",r:"10회"},{n:"푸시업",r:"10회"}],
+    cue:"매치테스트에서 제일 숨차는 종목. 백이 이마 위로 넘어갈 때 팔이 아니라 엉덩이 힘으로."
+  };
+  if (day === 2) return {
+    type:"SPN", title:"스핀 & 푸시업 · 중", color:"#7A8450", weight:"백",
+    rounds:3, rest:60, unit:"라운드", met:7.0,
+    moves:[{n:"스핀",r:"좌 10 · 우 10"},{n:"푸시업",r:"10회"}],
+    cue:"스핀은 팔이 아니라 몸통 회전으로. 어깨 힘 빼고 원을 크게 — 매치테스트 1번 종목 연습."
+  };
+  if (day === 4) return {
+    type:"LSW", title:"라이트 스윙 · 약", color:"#4A6B8A", weight:"16kg",
+    rounds:4, rest:60, unit:"라운드", met:6.0,
+    moves:[{n:"투핸드 스윙 (60% 페이스)",r:"10회"}],
+    cue:"전력의 60%만. 폼 다듬는 연습 시간이야. 숨이 크게 차면 과속 — 내일은 강한 날이다."
+  };
+  if (day === 6) return {
+    type:"ARM", title:"암 토스 & 스핀 · 중", color:"#7A8450", weight:"백",
+    rounds:3, rest:60, unit:"라운드", met:7.0,
+    moves:[{n:"암 토스",r:"좌 10 · 우 10"},{n:"스핀",r:"좌 10 · 우 10"}],
+    cue:"매치테스트 3번 종목 연습. 토스는 던지고 받는 리듬이 핵심 — 주말답게 즐기면서."
+  };
+  return {
+    type:"RCV", title:"리커버리 스핀 · 약", color:"#4A6B8A", weight:"백",
+    rounds:2, rest:30, unit:"라운드", met:3.5,
+    moves:[{n:"가벼운 스핀",r:"좌 10 · 우 10"}],
+    cue:"한 주를 닫는 날. 몸 풀듯 천천히 돌리고, 끝나면 아내랑 30분 산책. 내일 월요일, 다시 강한 날이다."
+  };
+}
+const plan = planFor(today, week);
+const allDone = () => plan.rounds > 0 && doneRounds >= plan.rounds;
+
+// ── 칼로리: MET × 체중(kg) × 시간(h)
+function kcalNow(sec){
+  if (!profile.weight) return null;
+  return Math.round(plan.met * profile.weight * (sec/3600));
+}
+
+// ── 타이머 엔진 (1초 틱, 화면은 숫자만 갱신해서 입력 필드 안 날아가게)
+function ensureTick(){
+  if (tick) return;
+  tick = setInterval(() => {
+    if (mode === "work") {
+      totalSec++;
+      if (plan.workSec) { // BB 카운트다운
+        workT--;
+        if (workT <= 0) { finishRound(plan.workSec); return; }
+      } else workSec++;   // KB 스톱워치
+      updateClock();
+    } else if (mode === "rest") {
+      totalSec++;
+      restT--;
+      if (restT <= 0) { mode = "idle"; stopTickIfIdle(); render(); return; }
+      updateClock();
+    } else stopTickIfIdle();
+  }, 1000);
+}
+function stopTickIfIdle(){ if (mode === "idle") { clearInterval(tick); tick = null; } }
+function updateClock(){
+  const el = document.getElementById("clock");
+  if (!el) return;
+  if (mode === "work") el.textContent = plan.workSec ? mmss(workT) : mmss(workSec);
+  else if (mode === "rest") el.textContent = restT;
+}
+function startRound(){
+  mode = "work";
+  if (plan.workSec) workT = plan.workSec; else workSec = 0;
+  ensureTick(); render();
+}
+function finishRound(elapsed){
+  roundSecs.push(elapsed);
+  doneRounds++;
+  if (doneRounds < plan.rounds) { mode = "rest"; restT = plan.rest; ensureTick(); }
+  else { mode = "idle"; stopTickIfIdle(); }
+  render();
+}
+function skipRest(){ mode = "idle"; restT = 0; stopTickIfIdle(); render(); }
+
+function saveLog(){
+  const entry = {
+    date: todayKey, type: plan.type, title: plan.title, rounds: doneRounds, target: plan.rounds,
+    feel, durSec: totalSec, kcal: kcalNow(totalSec), weight: profile.weight, roundSecs
+  };
+  logs = [entry, ...logs.filter(l => l.date !== todayKey)];
+  localStorage.setItem(KEY_LOGS, JSON.stringify(logs));
+  savedToday = true; render();
+}
+function saveProfile(){
+  const w = parseFloat(document.getElementById("wIn").value);
+  const h = parseFloat(document.getElementById("hIn").value);
+  if (w > 0) profile.weight = w;
+  if (h > 0) profile.height = h;
+  localStorage.setItem(KEY_PROFILE, JSON.stringify(profile));
+  render();
+}
+
+// ── 렌더
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function render(){
+  const app = document.getElementById("app");
+  const workoutLogs = logs.filter(l => l.type !== "REST");
+  const monthLogs = workoutLogs.filter(l => l.date.slice(0,7) === todayKey.slice(0,7));
+  const monthKcal = monthLogs.reduce((s,l) => s + (l.kcal || 0), 0);
+
+  let body = "";
+  if (view === "today") {
+    const moves = plan.moves.map(m => `<div class="move"><b>${esc(m.n)}</b><span style="color:${plan.color};font-weight:700">${esc(m.r)}</span></div>`).join("");
+
+    // ── 카운터 카드
+    let counter = "";
+    if (plan.rounds > 0) {
+      let inner = "";
+      if (mode === "work") {
+        const isBB = !!plan.workSec;
+        inner = `<div class="label" style="color:${plan.color}">${plan.unit} ${doneRounds+1} ${isBB ? "— 최대한 여러 바퀴" : "진행 중"}</div>
+          <div class="big" id="clock">${isBB ? mmss(workT) : mmss(workSec)}</div>
+          ${isBB
+            ? `<button class="link" onclick="finishRound(${plan.workSec}-workT)">조기 종료</button>`
+            : `<button class="primary" style="background:${plan.color}" onclick="finishRound(workSec)">라운드 완료</button>`}`;
+      } else if (mode === "rest") {
+        inner = `<div class="label">휴식</div><div class="big" id="clock">${restT}</div>
+          <button class="link" onclick="skipRest()">건너뛰고 시작</button>`;
+      } else if (!allDone()) {
+        inner = `<div class="label">${plan.unit}</div>
+          <div class="big">${doneRounds}<small> / ${plan.rounds}</small></div>
+          ${totalSec > 0 ? `<div class="sub">경과 ${mmss(totalSec)}${kcalNow(totalSec) !== null ? " · 약 "+kcalNow(totalSec)+" kcal" : ""}</div>` : ""}
+          <button class="primary" style="background:${plan.color}" onclick="startRound()">${plan.unit} ${doneRounds+1} 시작</button>`;
+      } else {
+        const kc = kcalNow(totalSec);
+        const times = roundSecs.map((s,i) => `${i+1}R ${mmss(s)}`).join(" · ");
+        let after = "";
+        if (!savedToday) {
+          const feels = ["가뿐","적당","빡셈"].map(f =>
+            `<button class="feel" style="${feel===f ? "background:"+plan.color+";color:#141517;border-color:"+plan.color : ""}" onclick="feel='${f}';render()">${f}</button>`).join("");
+          after = `<div class="feels">${feels}</div>
+            <button class="primary" style="background:none;border:1px solid ${plan.color};color:${plan.color};padding:13px 0;font-size:15px" onclick="saveLog()">기록 저장</button>`;
+        } else after = `<div class="sub">기록 저장됨 ✓</div>`;
+        inner = `<div class="done-msg" style="color:${plan.color}">오늘 몫 끝. 수고했어 💪</div>
+          <div class="session-line">총 ${mmss(totalSec)}${kc !== null ? ` · <b style="color:${plan.color}">약 ${kc} kcal</b>` : " · 몸무게 입력하면 칼로리가 계산돼"}</div>
+          ${times ? `<div class="round-times">${times}</div>` : ""}
+          ${after}`;
+      }
+      counter = `<div class="card counter">${inner}</div>`;
+    }
+
+    // ── 몸 기록 카드
+    const bmi = (profile.weight && profile.height)
+      ? (profile.weight / Math.pow(profile.height/100, 2)).toFixed(1) : null;
+    const bodyCard = `
+      <div class="card">
+        <div class="label" style="margin-bottom:10px">내 몸</div>
+        <div class="body-row">
+          <div class="field"><label>몸무게 (kg)</label><input id="wIn" type="number" step="0.1" inputmode="decimal" value="${profile.weight ?? ""}" placeholder="0.0" /></div>
+          <div class="field"><label>키 (cm)</label><input id="hIn" type="number" step="0.1" inputmode="decimal" value="${profile.height ?? ""}" placeholder="0" /></div>
+          <button class="save-btn" onclick="saveProfile()">저장</button>
+        </div>
+        ${bmi ? `<div class="bmi-line">BMI ${bmi} · 칼로리 계산에 몸무게가 반영돼. 아침 공복에 재서 갱신해줘.</div>` : `<div class="bmi-line">몸무게를 넣어야 운동 칼로리가 계산돼.</div>`}
+      </div>`;
+
+    body = `
+      <div class="card">
+        <div class="plan-head">
+          <div class="badge" style="background:${plan.color};font-size:${plan.weight?15:20}px">${plan.weight || "휴"}</div>
+          <div>
+            <div class="title">${esc(plan.title)}</div>
+            ${plan.rounds>0 ? `<div class="sub">${plan.rounds}${plan.unit}${plan.workSec ? " × "+plan.workSec/60+"분" : ""} · 사이 휴식 ${plan.rest}초</div>` : ""}
+          </div>
+        </div>
+        ${moves}
+        <div class="cue" style="border-left:3px solid ${plan.color}">${esc(plan.cue)}</div>
+      </div>
+      ${counter}
+      ${bodyCard}
+      <div class="stats">
+        <div class="stat"><div class="n">${monthLogs.length}</div><div class="t">이번 달 운동</div></div>
+        <div class="stat"><div class="n">${monthKcal}</div><div class="t">이번 달 kcal</div></div>
+        <div class="stat"><div class="n" style="color:var(--kb)">${week+1}</div><div class="t">주차</div></div>
+      </div>`;
+  } else {
+    body = workoutLogs.length === 0
+      ? `<div class="empty">아직 기록이 없어. 오늘 첫 라운드를 채우면 여기에 쌓여.</div>`
+      : workoutLogs.map(l => {
+          const bits = [`${l.rounds}/${l.target} ${l.type==="BB"?"피리어드":"라운드"}`];
+          if (l.durSec) bits.push(mmss(l.durSec));
+          if (l.kcal) bits.push(l.kcal + " kcal");
+          if (l.weight) bits.push(l.weight + " kg");
+          if (l.feel) bits.push(esc(l.feel));
+          return `<div class="log">
+            <div>
+              <div style="font-weight:700;font-size:15px">${l.date.slice(5).replace("-","/")} · ${esc(l.title || (l.type==="KB"?"케틀벨":"불가리안백"))}</div>
+              <div class="sub" style="margin-top:2px">${bits.join(" · ")}</div>
+            </div>
+            <div class="dot" style="background:${l.type==="KB"?"var(--kb)":["BB","SNA","SPN","ARM"].includes(l.type)?"var(--bb)":"var(--rest)"}"></div>
+          </div>`;
+        }).join("");
+  }
+
+  app.innerHTML = `
+    <div class="head">
+      <div>
+        <div class="eyebrow">IRON ROUTINE · ${week+1}주차</div>
+        <div class="date">${today.getMonth()+1}월 ${today.getDate()}일 (${DAY_NAMES[today.getDay()]})</div>
+      </div>
+      <button class="ghost" onclick="view=view==='today'?'history':'today';render()">${view==="today"?"기록 보기":"오늘로"}</button>
+    </div>
+    ${body}`;
+}
+render();
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
