@@ -97,6 +97,8 @@ let restT = 0;                // 휴식 남은 시간
 let totalSec = 0;             // 세션 총 시간 (운동+휴식)
 let roundSecs = [];           // 라운드별 운동 시간
 let feel = null, savedToday = false, tick = null;
+let ended = false;            // 중도 종료 여부
+let result = null;            // 'success' | 'fail' (진급 판정)
 
 const today = new Date();
 const todayKey = fmt(today);
@@ -110,6 +112,9 @@ try { logs = JSON.parse(localStorage.getItem(KEY_LOGS) || "[]"); } catch(e){ log
 savedToday = logs.some(l => l.date === todayKey);
 let profile = { height: null, weight: null };
 try { profile = Object.assign(profile, JSON.parse(localStorage.getItem(KEY_PROFILE) || "{}")); } catch(e){}
+const KEY_LEVELS = "iron:levels";
+let levels = {};
+try { levels = JSON.parse(localStorage.getItem(KEY_LEVELS) || "{}"); } catch(e){}
 
 const week = Math.max(0, Math.floor((new Date(todayKey) - new Date(startDate)) / (7*864e5)));
 
@@ -121,7 +126,7 @@ function planFor(d, wk){
   const isLastWed = day === 3 && (d.getDate() + 7 > lastDayOfMonth);
   if (day === 1 || day === 5) return {
     type:"KB", title:"케틀벨 · 강", color:"#F2B705", weight:"16kg",
-    rounds: Math.min(5+wk, 10), rest:60, unit:"라운드", met:9.8,
+    rounds: Math.min(5 + (levels.KB || 0), 10), rest:60, unit:"라운드", met:9.8, prog:true, maxRounds:10,
     moves:[{n:"투핸드 스윙",r:"10회"},{n:"클린 & 프레스",r:"좌 3 · 우 3"}],
     cue:"허리가 아니라 엉덩이로 튕긴다. 프레스는 몸통 조이고 수직으로."
   };
@@ -133,7 +138,7 @@ function planFor(d, wk){
   };
   if (day === 3) return {
     type:"SNA", title:"스윙 스내치 · 강", color:"#7A8450", weight:"백",
-    rounds: Math.min(4+wk, 8), rest:60, unit:"라운드", met:9.0,
+    rounds: Math.min(4 + (levels.SNA || 0), 8), rest:60, unit:"라운드", met:9.0, prog:true, maxRounds:8,
     moves:[{n:"스윙 스내치",r:"10회"},{n:"푸시업",r:"10회"}],
     cue:"매치테스트에서 제일 숨차는 종목. 백이 이마 위로 넘어갈 때 팔이 아니라 엉덩이 힘으로."
   };
@@ -163,7 +168,11 @@ function planFor(d, wk){
   };
 }
 const plan = planFor(today, week);
-const allDone = () => plan.rounds > 0 && doneRounds >= plan.rounds;
+const allDone = () => ended || (plan.rounds > 0 && doneRounds >= plan.rounds);
+function quitSession(){
+  ended = true; result = "fail"; mode = "idle";
+  stopTickIfIdle(); render();
+}
 
 // ── 칼로리: MET × 체중(kg) × 시간(h)
 function kcalNow(sec){
@@ -206,7 +215,7 @@ function finishRound(elapsed){
   roundSecs.push(elapsed);
   doneRounds++;
   if (doneRounds < plan.rounds) { mode = "rest"; restT = plan.rest; ensureTick(); }
-  else { mode = "idle"; stopTickIfIdle(); }
+  else { mode = "idle"; stopTickIfIdle(); if (plan.prog && !result) result = "success"; }
   render();
 }
 function skipRest(){ mode = "idle"; restT = 0; stopTickIfIdle(); render(); }
@@ -214,10 +223,16 @@ function skipRest(){ mode = "idle"; restT = 0; stopTickIfIdle(); render(); }
 function saveLog(){
   const entry = {
     date: todayKey, type: plan.type, title: plan.title, rounds: doneRounds, target: plan.rounds,
-    feel, durSec: totalSec, kcal: kcalNow(totalSec), weight: profile.weight, roundSecs
+    feel, result: plan.prog ? result : null,
+    durSec: totalSec, kcal: kcalNow(totalSec), weight: profile.weight, roundSecs
   };
   logs = [entry, ...logs.filter(l => l.date !== todayKey)];
   localStorage.setItem(KEY_LOGS, JSON.stringify(logs));
+  // 진급 판정: 성공이면 다음 세션부터 라운드 +1 (최대치 도달 전까지)
+  if (plan.prog && result === "success" && plan.rounds < plan.maxRounds) {
+    levels[plan.type] = (levels[plan.type] || 0) + 1;
+    localStorage.setItem(KEY_LEVELS, JSON.stringify(levels));
+  }
   savedToday = true; render();
 }
 function saveProfile(){
@@ -259,18 +274,31 @@ function render(){
         inner = `<div class="label">${plan.unit}</div>
           <div class="big">${doneRounds}<small> / ${plan.rounds}</small></div>
           ${totalSec > 0 ? `<div class="sub">경과 ${mmss(totalSec)}${kcalNow(totalSec) !== null ? " · 약 "+kcalNow(totalSec)+" kcal" : ""}</div>` : ""}
-          <button class="primary" style="background:${plan.color}" onclick="startRound()">${plan.unit} ${doneRounds+1} 시작</button>`;
+          <button class="primary" style="background:${plan.color}" onclick="startRound()">${plan.unit} ${doneRounds+1} 시작</button>
+          ${doneRounds > 0 ? `<div style="margin-top:8px"><button class="link" onclick="quitSession()">오늘은 여기까지 (한 만큼 기록)</button></div>` : ""}`;
       } else {
         const kc = kcalNow(totalSec);
         const times = roundSecs.map((s,i) => `${i+1}R ${mmss(s)}`).join(" · ");
         let after = "";
         if (!savedToday) {
-          const feels = ["가뿐","적당","빡셈"].map(f =>
-            `<button class="feel" style="${feel===f ? "background:"+plan.color+";color:#141517;border-color:"+plan.color : ""}" onclick="feel='${f}';render()">${f}</button>`).join("");
-          after = `<div class="feels">${feels}</div>
+          let judge = "";
+          if (plan.prog) {
+            const btn = (v, label, color) =>
+              `<button class="feel" style="${result===v ? "background:"+color+";color:#141517;border-color:"+color : ""}" onclick="result='${v}';render()">${label}</button>`;
+            const nextMsg = result === "success"
+              ? (plan.rounds < plan.maxRounds ? `다음 세션부터 ${plan.rounds+1}라운드로 진급 ⬆️` : "최대 라운드 유지 — 다음 단계는 무게다")
+              : result === "fail" ? `${plan.rounds}라운드 유지 — 다음에 다시 도전` : "성공/실패를 골라줘";
+            judge = `<div class="feels">${btn("success","성공 ✓","#F2B705")}${btn("fail","실패 ✗","#8B8E94")}</div>
+              <div class="sub" style="margin-bottom:10px">${nextMsg}</div>`;
+          } else {
+            const feels = ["가뿐","적당","빡셈"].map(f =>
+              `<button class="feel" style="${feel===f ? "background:"+plan.color+";color:#141517;border-color:"+plan.color : ""}" onclick="feel='${f}';render()">${f}</button>`).join("");
+            judge = `<div class="feels">${feels}</div>`;
+          }
+          after = `${judge}
             <button class="primary" style="background:none;border:1px solid ${plan.color};color:${plan.color};padding:13px 0;font-size:15px" onclick="saveLog()">기록 저장</button>`;
         } else after = `<div class="sub">기록 저장됨 ✓</div>`;
-        inner = `<div class="done-msg" style="color:${plan.color}">오늘 몫 끝. 수고했어 💪</div>
+        inner = `<div class="done-msg" style="color:${plan.color}">${ended && doneRounds < plan.rounds ? "여기까지도 운동이야. 기록하자." : "오늘 몫 끝. 수고했어 💪"}</div>
           <div class="session-line">총 ${mmss(totalSec)}${kc !== null ? ` · <b style="color:${plan.color}">약 ${kc} kcal</b>` : " · 몸무게 입력하면 칼로리가 계산돼"}</div>
           ${times ? `<div class="round-times">${times}</div>` : ""}
           ${after}`;
@@ -316,6 +344,7 @@ function render(){
       ? `<div class="empty">아직 기록이 없어. 오늘 첫 라운드를 채우면 여기에 쌓여.</div>`
       : workoutLogs.map(l => {
           const bits = [`${l.rounds}/${l.target} ${l.type==="BB"?"피리어드":"라운드"}`];
+          if (l.result) bits.push(l.result === "success" ? "성공 ✓" : "실패 ✗");
           if (l.durSec) bits.push(mmss(l.durSec));
           if (l.kcal) bits.push(l.kcal + " kcal");
           if (l.weight) bits.push(l.weight + " kg");
