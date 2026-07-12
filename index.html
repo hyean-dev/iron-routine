@@ -119,49 +119,59 @@ try { levels = JSON.parse(localStorage.getItem(KEY_LEVELS) || "{}"); } catch(e){
 const week = Math.max(0, Math.floor((new Date(todayKey) - new Date(startDate)) / (7*864e5)));
 
 // ── 오늘의 계획 (MET: 운동 강도 계수 — 칼로리 = MET × 체중kg × 시간h)
+function kbColor(w){
+  // 경기용 케틀벨 색 규격
+  if (w >= 32) return "#C0392B";      // 빨강
+  if (w >= 28) return "#E67E22";      // 주황
+  if (w >= 24) return "#27AE60";      // 초록
+  if (w >= 20) return "#8E44AD";      // 보라
+  if (w >= 16) return "#F2B705";      // 노랑
+  return "#3E7CB1";                    // 파랑 (12~15kg)
+}
 function planFor(d, wk){
   const day = d.getDay();
+  const kbW = levels.KBW || 16;       // 현재 케틀벨 무게
   // 매월 마지막 수요일 = 매치 테스트 13' 풀버전 (월간 벤치마크)
   const lastDayOfMonth = new Date(d.getFullYear(), d.getMonth()+1, 0).getDate();
   const isLastWed = day === 3 && (d.getDate() + 7 > lastDayOfMonth);
   if (day === 1 || day === 5) return {
-    type:"KB", title:"케틀벨 · 강", color:"#F2B705", weight:"16kg",
-    rounds: Math.min(5 + (levels.KB || 0), 10), rest:60, unit:"라운드", met:9.8, prog:true, maxRounds:10,
+    type:"KB", title:"케틀벨 · 강", color:kbColor(kbW), weight:kbW+"kg",
+    rounds: Math.min(5 + (levels.KB || 0), 10), rest:60, unit:"라운드", met:9.8, prog:true, maxRounds:10, kbW, loadW:kbW,
     moves:[{n:"투핸드 스윙",r:"10회"},{n:"클린 & 프레스",r:"좌 3 · 우 3"}],
     cue:"허리가 아니라 엉덩이로 튕긴다. 프레스는 몸통 조이고 수직으로."
   };
   if (isLastWed) return {
-    type:"BB", title:"매치 테스트 13'", color:"#7A8450", weight:"백",
-    rounds:3, rest:60, workSec:180, unit:"피리어드", met:10.3,
+    type:"BB", title:"매치 테스트 13'", color:"#7A8450", weight:"17kg",
+    rounds:3, rest:60, workSec:180, unit:"피리어드", met:10.3, loadW:17,
     moves:[{n:"워밍업 · 가벼운 스핀",r:"2분"},{n:"① 스핀",r:"좌 10 · 우 10"},{n:"② 스윙 스내치",r:"10회"},{n:"③ 암 토스",r:"좌 10 · 우 10"},{n:"④ 푸시업",r:"10회"}],
-    cue:"월간 시험날. ①~④를 3분 안에 최대한 여러 바퀴 — 지난달 바퀴 수를 이기면 합격."
+    cue:"월간 시험날 — 17kg 백 고정, 조건이 같아야 비교가 된다. 3분 안에 최대한 여러 바퀴, 지난달을 이기면 합격."
   };
-  if (day === 3) return {
-    type:"SNA", title:"스윙 스내치 · 강", color:"#7A8450", weight:"백",
-    rounds: Math.min(4 + (levels.SNA || 0), 8), rest:60, unit:"라운드", met:9.0, prog:true, maxRounds:8,
+  if (day === 3) { const bbW = levels.BBW || 17; return {
+    type:"SNA", title:"스윙 스내치 · 강", color:"#7A8450", weight:bbW+"kg",
+    rounds: Math.min(4 + (levels.SNA || 0), 8), rest:60, unit:"라운드", met:9.0, prog:true, maxRounds:8, bbW, loadW:bbW,
     moves:[{n:"스윙 스내치",r:"10회"},{n:"푸시업",r:"10회"}],
     cue:"매치테스트에서 제일 숨차는 종목. 백이 이마 위로 넘어갈 때 팔이 아니라 엉덩이 힘으로."
-  };
+  }; }
   if (day === 2) return {
-    type:"SPN", title:"스핀 & 푸시업 · 중", color:"#7A8450", weight:"백",
+    type:"SPN", title:"스핀 & 푸시업 · 중", color:"#7A8450", weight:"17kg", loadW:17,
     rounds:3, rest:60, unit:"라운드", met:7.0,
     moves:[{n:"스핀",r:"좌 10 · 우 10"},{n:"푸시업",r:"10회"}],
     cue:"스핀은 팔이 아니라 몸통 회전으로. 어깨 힘 빼고 원을 크게 — 매치테스트 1번 종목 연습."
   };
-  if (day === 4) return {
-    type:"LSW", title:"라이트 스윙 · 약", color:"#4A6B8A", weight:"16kg",
+  if (day === 4) { const lw = Math.max(12, (levels.KBW || 16) - 2); return {
+    type:"LSW", title:"라이트 스윙 · 약", color:"#4A6B8A", weight:lw+"kg", loadW:lw,
     rounds:4, rest:60, unit:"라운드", met:6.0,
     moves:[{n:"투핸드 스윙 (60% 페이스)",r:"10회"}],
     cue:"전력의 60%만. 폼 다듬는 연습 시간이야. 숨이 크게 차면 과속 — 내일은 강한 날이다."
-  };
+  }; }
   if (day === 6) return {
-    type:"ARM", title:"암 토스 & 스핀 · 중", color:"#7A8450", weight:"백",
+    type:"ARM", title:"암 토스 & 스핀 · 중", color:"#7A8450", weight:"17kg", loadW:17,
     rounds:3, rest:60, unit:"라운드", met:7.0,
     moves:[{n:"암 토스",r:"좌 10 · 우 10"},{n:"스핀",r:"좌 10 · 우 10"}],
     cue:"매치테스트 3번 종목 연습. 토스는 던지고 받는 리듬이 핵심 — 주말답게 즐기면서."
   };
   return {
-    type:"RCV", title:"리커버리 스핀 · 약", color:"#4A6B8A", weight:"백",
+    type:"RCV", title:"리커버리 스핀 · 약", color:"#4A6B8A", weight:"17kg", loadW:17,
     rounds:2, rest:30, unit:"라운드", met:3.5,
     moves:[{n:"가벼운 스핀",r:"좌 10 · 우 10"}],
     cue:"한 주를 닫는 날. 몸 풀듯 천천히 돌리고, 끝나면 아내랑 30분 산책. 내일 월요일, 다시 강한 날이다."
@@ -223,18 +233,54 @@ function skipRest(){ mode = "idle"; restT = 0; stopTickIfIdle(); render(); }
 function saveLog(){
   const entry = {
     date: todayKey, type: plan.type, title: plan.title, rounds: doneRounds, target: plan.rounds,
+    loadW: plan.loadW || null,
     feel, result: plan.prog ? result : null,
     durSec: totalSec, kcal: kcalNow(totalSec), weight: profile.weight, roundSecs
   };
   logs = [entry, ...logs.filter(l => l.date !== todayKey)];
   localStorage.setItem(KEY_LOGS, JSON.stringify(logs));
-  // 진급 판정: 성공이면 다음 세션부터 라운드 +1 (최대치 도달 전까지)
-  if (plan.prog && result === "success" && plan.rounds < plan.maxRounds) {
-    levels[plan.type] = (levels[plan.type] || 0) + 1;
+  // 진급 판정: 성공 → 라운드 +1, 최대 라운드에서 성공 → 무게 진급 & 라운드 리셋
+  if (plan.prog && result === "success") {
+    if (plan.rounds < plan.maxRounds) {
+      levels[plan.type] = (levels[plan.type] || 0) + 1;
+    } else if (plan.type === "KB" && (levels.KBW || 16) < 32) {
+      levels.KBW = (levels.KBW || 16) + 2;
+      levels.KB = 0;
+    } else if (plan.type === "SNA" && (levels.BBW || 17) < 22) {
+      levels.BBW = 22;
+      levels.SNA = 0;
+    }
     localStorage.setItem(KEY_LEVELS, JSON.stringify(levels));
   }
   savedToday = true; render();
 }
+function exportCSV(){
+  if (logs.length === 0) { alert("아직 내보낼 기록이 없어."); return; }
+  const head = ["날짜","루틴","기구 무게(kg)","완료","목표","결과","컨디션","시간","kcal","몸무게(kg)","라운드별 시간"];
+  const rows = [...logs].sort((a,b) => a.date < b.date ? -1 : 1).map(l => [
+    l.date,
+    l.title || l.type,
+    l.loadW ?? l.kbW ?? "",
+    l.rounds,
+    l.target,
+    l.result === "success" ? "성공" : l.result === "fail" ? "실패" : "",
+    l.feel || "",
+    l.durSec ? mmss(l.durSec) : "",
+    l.kcal ?? "",
+    l.weight ?? "",
+    (l.roundSecs || []).map((s,i) => (i+1)+"R "+mmss(s)).join(" / ")
+  ]);
+  const csv = "\uFEFF" + [head, ...rows]
+    .map(r => r.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(","))
+    .join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "iron-routine-" + todayKey + ".csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 function saveProfile(){
   const w = parseFloat(document.getElementById("wIn").value);
   const h = parseFloat(document.getElementById("hIn").value);
@@ -286,7 +332,13 @@ function render(){
             const btn = (v, label, color) =>
               `<button class="feel" style="${result===v ? "background:"+color+";color:#141517;border-color:"+color : ""}" onclick="result='${v}';render()">${label}</button>`;
             const nextMsg = result === "success"
-              ? (plan.rounds < plan.maxRounds ? `다음 세션부터 ${plan.rounds+1}라운드로 진급 ⬆️` : "최대 라운드 유지 — 다음 단계는 무게다")
+              ? (plan.rounds < plan.maxRounds
+                  ? `다음 세션부터 ${plan.rounds+1}라운드로 진급 ⬆️`
+                  : (plan.type === "KB" && plan.kbW < 32
+                      ? `무게 진급 🏆 다음부터 ${plan.kbW+2}kg · 5라운드부터 다시`
+                      : plan.type === "SNA" && plan.bbW < 22
+                      ? `백 진급 🏆 다음부터 22kg · 4라운드부터 다시`
+                      : "최대 단계 도달 — 여기가 정상이다"))
               : result === "fail" ? `${plan.rounds}라운드 유지 — 다음에 다시 도전` : "성공/실패를 골라줘";
             judge = `<div class="feels">${btn("success","성공 ✓","#F2B705")}${btn("fail","실패 ✗","#8B8E94")}</div>
               <div class="sub" style="margin-bottom:10px">${nextMsg}</div>`;
@@ -340,10 +392,12 @@ function render(){
         <div class="stat"><div class="n" style="color:var(--kb)">${week+1}</div><div class="t">주차</div></div>
       </div>`;
   } else {
-    body = workoutLogs.length === 0
+    const exportBtn = `<button class="ghost" style="width:100%;margin-bottom:14px;padding:12px 0" onclick="exportCSV()">📥 엑셀용 CSV 내보내기</button>`;
+    body = exportBtn + (workoutLogs.length === 0
       ? `<div class="empty">아직 기록이 없어. 오늘 첫 라운드를 채우면 여기에 쌓여.</div>`
       : workoutLogs.map(l => {
           const bits = [`${l.rounds}/${l.target} ${l.type==="BB"?"피리어드":"라운드"}`];
+          if (l.loadW || l.kbW) bits.push((l.loadW || l.kbW) + "kg");
           if (l.result) bits.push(l.result === "success" ? "성공 ✓" : "실패 ✗");
           if (l.durSec) bits.push(mmss(l.durSec));
           if (l.kcal) bits.push(l.kcal + " kcal");
@@ -356,7 +410,7 @@ function render(){
             </div>
             <div class="dot" style="background:${l.type==="KB"?"var(--kb)":["BB","SNA","SPN","ARM"].includes(l.type)?"var(--bb)":"var(--rest)"}"></div>
           </div>`;
-        }).join("");
+        }).join(""));
   }
 
   app.innerHTML = `
