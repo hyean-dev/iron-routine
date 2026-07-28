@@ -110,7 +110,7 @@ if (!startDate) { startDate = todayKey; localStorage.setItem(KEY_START, startDat
 let logs = [];
 try { logs = JSON.parse(localStorage.getItem(KEY_LOGS) || "[]"); } catch(e){ logs = []; }
 savedToday = logs.some(l => l.date === todayKey);
-let profile = { height: null, weight: null };
+let profile = { height: null, weight: null, birthYear: null };
 try { profile = Object.assign(profile, JSON.parse(localStorage.getItem(KEY_PROFILE) || "{}")); } catch(e){}
 const KEY_LEVELS = "iron:levels";
 let levels = {};
@@ -210,8 +210,66 @@ function quitSession(){
   stopTickIfIdle(); render();
 }
 
-// ── 칼로리: MET × 체중(kg) × 시간(h)
+// ── 심박 (Polar H10 등 표준 블루투스 심박 센서)
+let hrDevice = null, hrChar = null, hrNow = null;
+let hrSamples = [], rowHrSamples = [];
+const myAge = () => profile.birthYear ? (today.getFullYear() - profile.birthYear) : null;
+function hrMaxCalc(){ const a = myAge(); return a ? Math.round(208 - 0.7*a) : null; }  // Tanaka 공식
+function hrZone(bpm){
+  const mx = hrMaxCalc(); if (!mx || !bpm) return null;
+  const p = bpm / mx * 100;
+  if (p < 60) return { z:1, name:"회복",    color:"#5B8266" };
+  if (p < 70) return { z:2, name:"지방연소", color:"#4A9DB5" };
+  if (p < 80) return { z:3, name:"유산소",   color:"#F2B705" };
+  if (p < 90) return { z:4, name:"역치",     color:"#E67E22" };
+  return            { z:5, name:"최대",     color:"#C0392B" };
+}
+function zoneRange(z){
+  const mx = hrMaxCalc(); if (!mx) return null;
+  const lo = [0,0.5,0.6,0.7,0.8,0.9][z], hi = [0,0.6,0.7,0.8,0.9,1.0][z];
+  return Math.round(mx*lo) + "~" + Math.round(mx*hi);
+}
+function paintHR(){
+  const z = hrZone(hrNow);
+  const n = document.getElementById("hrNow");
+  if (n) { n.textContent = hrNow ?? "--"; if (z) n.style.color = z.color; }
+  const zl = document.getElementById("hrZoneLine");
+  if (zl) zl.textContent = z ? `존 ${z.z} · ${z.name}` : "";
+}
+async function connectHR(){
+  if (!navigator.bluetooth) { alert("이 브라우저는 블루투스를 지원하지 않아.\n크롬으로 열어야 심박 연결이 돼."); return; }
+  try {
+    hrDevice = await navigator.bluetooth.requestDevice({ filters: [{ services: ["heart_rate"] }] });
+    hrDevice.addEventListener("gattserverdisconnected", () => { hrNow = null; hrChar = null; render(); });
+    const server = await hrDevice.gatt.connect();
+    const svc = await server.getPrimaryService("heart_rate");
+    hrChar = await svc.getCharacteristic("heart_rate_measurement");
+    await hrChar.startNotifications();
+    hrChar.addEventListener("characteristicvaluechanged", e => {
+      const dv = e.target.value, flags = dv.getUint8(0);
+      hrNow = (flags & 1) ? dv.getUint16(1, true) : dv.getUint8(1);
+      paintHR();
+    });
+    render();
+  } catch(e){ if (e && e.name !== "NotFoundError") alert("연결 실패: " + (e.message || e)); }
+}
+function disconnectHR(){
+  try { if (hrDevice && hrDevice.gatt.connected) hrDevice.gatt.disconnect(); } catch(e){}
+  hrDevice = null; hrChar = null; hrNow = null; render();
+}
+const avgOf = a => a.length ? a.reduce((s,x) => s+x, 0) / a.length : null;
+// Keytel 공식 (남성): kcal/min = (-55.0969 + 0.6309×HR + 0.1988×체중 + 0.2017×나이) / 4.184
+function kcalFromHR(hr, sec){
+  const age = myAge();
+  if (!hr || !profile.weight || !age) return null;
+  const perMin = (-55.0969 + 0.6309*hr + 0.1988*profile.weight + 0.2017*age) / 4.184;
+  return Math.max(0, Math.round(perMin * sec / 60));
+}
+
+// ── 칼로리: 심박 있으면 Keytel, 없으면 MET × 체중(kg) × 시간(h)
 function kcalNow(sec){
+  const a = avgOf(hrSamples);
+  if (a) { const k = kcalFromHR(a, sec); if (k !== null) return k; }
   if (!profile.weight) return null;
   return Math.round(plan.met * profile.weight * (sec/3600));
 }
@@ -220,6 +278,7 @@ function kcalNow(sec){
 function ensureTick(){
   if (tick) return;
   tick = setInterval(() => {
+    if (hrNow && (mode === "work" || mode === "rest")) hrSamples.push(hrNow);
     if (mode === "work") {
       totalSec++;
       if (plan.workSec) { // BB 카운트다운
@@ -269,6 +328,7 @@ function rowStart(){
   if (prev) rowSec = prev.sec;   // 이어서 타기
   if (!rowTick) rowTick = setInterval(() => {
     rowSec++;
+    if (hrNow) rowHrSamples.push(hrNow);
     const left = plan.rowMin*60 - rowSec;
     if (left === 0) beep();
     else if (left > 0 && left <= 3) tickBeep();
@@ -279,10 +339,15 @@ function rowStart(){
 }
 function rowFinish(){
   clearInterval(rowTick); rowTick = null; rowMode = "idle";
-  const kcal = profile.weight ? Math.round(ROW_MET * profile.weight * (rowSec/3600)) : null;
-  rowLogs = [{ date: todayKey, sec: rowSec, kcal, target: plan.rowMin*60 }, ...rowLogs.filter(r => r.date !== todayKey)];
+  const rAvg = avgOf(rowHrSamples);
+  const kcal = (rAvg && kcalFromHR(rAvg, rowSec) !== null)
+    ? kcalFromHR(rAvg, rowSec)
+    : (profile.weight ? Math.round(ROW_MET * profile.weight * (rowSec/3600)) : null);
+  rowLogs = [{ date: todayKey, sec: rowSec, kcal, target: plan.rowMin*60,
+    hrAvg: rAvg ? Math.round(rAvg) : null,
+    hrMax: rowHrSamples.length ? Math.max(...rowHrSamples) : null }, ...rowLogs.filter(r => r.date !== todayKey)];
   localStorage.setItem(KEY_ROWS, JSON.stringify(rowLogs));
-  rowSec = 0;
+  rowSec = 0; rowHrSamples = [];
   render();
 }
 
@@ -291,7 +356,9 @@ function saveLog(){
     date: todayKey, type: plan.type, title: plan.title, rounds: doneRounds, target: plan.rounds,
     loadW: plan.loadW || null,
     feel, result: plan.prog ? result : null,
-    durSec: totalSec, kcal: kcalNow(totalSec), weight: profile.weight, roundSecs
+    durSec: totalSec, kcal: kcalNow(totalSec), weight: profile.weight, roundSecs,
+    hrAvg: avgOf(hrSamples) ? Math.round(avgOf(hrSamples)) : null,
+    hrMax: hrSamples.length ? Math.max(...hrSamples) : null
   };
   logs = [entry, ...logs.filter(l => l.date !== todayKey)];
   localStorage.setItem(KEY_LOGS, JSON.stringify(logs));
@@ -312,7 +379,7 @@ function saveLog(){
 }
 function exportCSV(){
   if (logs.length === 0) { alert("아직 내보낼 기록이 없어."); return; }
-  const head = ["날짜","루틴","기구 무게(kg)","완료","목표","결과","컨디션","시간","kcal","몸무게(kg)","라운드별 시간","로잉 시간","로잉 kcal"];
+  const head = ["날짜","루틴","기구 무게(kg)","완료","목표","결과","컨디션","시간","kcal","몸무게(kg)","라운드별 시간","평균 심박","최대 심박","로잉 시간","로잉 kcal","로잉 평균심박"];
   const rows = [...logs].sort((a,b) => a.date < b.date ? -1 : 1).map(l => [
     l.date,
     l.title || l.type,
@@ -325,8 +392,10 @@ function exportCSV(){
     l.kcal ?? "",
     l.weight ?? "",
     (l.roundSecs || []).map((s,i) => (i+1)+"R "+mmss(s)).join(" / "),
+    l.hrAvg ?? "", l.hrMax ?? "",
     (() => { const r = rowLogs.find(x => x.date === l.date); return r ? mmss(r.sec) : ""; })(),
-    (() => { const r = rowLogs.find(x => x.date === l.date); return r && r.kcal ? r.kcal : ""; })()
+    (() => { const r = rowLogs.find(x => x.date === l.date); return r && r.kcal ? r.kcal : ""; })(),
+    (() => { const r = rowLogs.find(x => x.date === l.date); return r && r.hrAvg ? r.hrAvg : ""; })()
   ]);
   const csv = "\uFEFF" + [head, ...rows]
     .map(r => r.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(","))
@@ -395,8 +464,10 @@ function tickBeep(){
 function saveProfile(){
   const w = parseFloat(document.getElementById("wIn").value);
   const h = parseFloat(document.getElementById("hIn").value);
+  const b = parseInt(document.getElementById("bIn").value, 10);
   if (w > 0) profile.weight = w;
   if (h > 0) profile.height = h;
+  if (b > 1900 && b < today.getFullYear()) profile.birthYear = b;
   localStorage.setItem(KEY_PROFILE, JSON.stringify(profile));
   render();
 }
@@ -428,7 +499,15 @@ function render(){
             ? `<button class="link" onclick="finishRound(${plan.workSec}-workT)">조기 종료</button>`
             : `<button class="primary" style="background:${plan.color}" onclick="finishRound(workSec)">라운드 완료</button>`}`;
       } else if (mode === "rest") {
+        const mx = hrMaxCalc();
+        const ready = mx ? Math.round(mx * 0.7) : null;
+        const readyLine = (ready && hrNow)
+          ? (hrNow <= ready
+              ? `<div class="sub" style="color:#5B8266">심박 ${hrNow} · 준비됐어, 건너뛰어도 돼</div>`
+              : `<div class="sub">심박 ${hrNow} → ${ready} 아래로 떨어지면 준비 완료</div>`)
+          : "";
         inner = `<div class="label">휴식</div><div class="big" id="clock">${restT}</div>
+          ${readyLine}
           <button class="link" onclick="skipRest()">건너뛰고 시작</button>`;
       } else if (!allDone()) {
         inner = `<div class="label">${plan.unit}</div>
@@ -470,6 +549,26 @@ function render(){
           ${after}`;
       }
       counter = `<div class="card counter">${inner}</div>`;
+    }
+
+    // ── 심박 카드
+    const connected = !!(hrDevice && hrDevice.gatt && hrDevice.gatt.connected);
+    const zNow = hrZone(hrNow);
+    const z2 = zoneRange(2);
+    let hrCard;
+    if (!connected) {
+      hrCard = `<div class="card" style="padding:14px">
+        <div class="label" style="margin-bottom:10px">심박 센서</div>
+        <button class="primary" style="background:#C0392B" onclick="connectHR()">❤️ H10 연결</button>
+        <div class="bmi-line" style="margin-top:8px">스트랩 전극을 물로 적시고 차야 바로 잡혀. 연결하면 칼로리가 심박 기반으로 정확해져.</div>
+      </div>`;
+    } else {
+      hrCard = `<div class="card counter" style="padding:16px 14px">
+        <div class="label" id="hrZoneLine" style="color:${zNow ? zNow.color : "#8B8E94"}">${zNow ? `존 ${zNow.z} · ${zNow.name}` : "측정 중…"}</div>
+        <div class="big" id="hrNow" style="color:${zNow ? zNow.color : "#EDEEF0"}">${hrNow ?? "--"}</div>
+        <div class="sub">bpm · 최대 ${hrMaxCalc() ?? "?"} 기준${z2 ? ` · 로잉 목표존 ${z2}` : ""}</div>
+        <button class="link" onclick="disconnectHR()">연결 끊기</button>
+      </div>`;
     }
 
     // ── 로잉 카드
@@ -516,13 +615,15 @@ function render(){
         <div class="body-row">
           <div class="field"><label>몸무게 (kg)</label><input id="wIn" type="number" step="0.1" inputmode="decimal" value="${profile.weight ?? ""}" placeholder="0.0" /></div>
           <div class="field"><label>키 (cm)</label><input id="hIn" type="number" step="0.1" inputmode="decimal" value="${profile.height ?? ""}" placeholder="0" /></div>
+          <div class="field"><label>출생연도</label><input id="bIn" type="number" inputmode="numeric" value="${profile.birthYear ?? ""}" placeholder="1992" /></div>
           <button class="save-btn" onclick="saveProfile()">저장</button>
         </div>
-        ${bmi ? `<div class="bmi-line">BMI ${bmi} · 칼로리 계산에 몸무게가 반영돼. 아침 공복에 재서 갱신해줘.</div>` : `<div class="bmi-line">몸무게를 넣어야 운동 칼로리가 계산돼.</div>`}
+        ${bmi ? `<div class="bmi-line">BMI ${bmi}${hrMaxCalc() ? ` · 최대심박 추정 ${hrMaxCalc()} (만 ${myAge()}세)` : ""} · 아침 공복에 재서 갱신해줘.</div>` : `<div class="bmi-line">몸무게·출생연도를 넣어야 칼로리와 심박존이 계산돼.</div>`}
       </div>`;
 
     body = `
       ${daySel}
+      ${hrCard}
       <div class="card">
         <div class="plan-head">
           <div class="badge" style="background:${plan.color};font-size:${plan.weight?15:20}px">${plan.weight || "휴"}</div>
@@ -555,8 +656,9 @@ function render(){
           if (l.kcal) bits.push(l.kcal + " kcal");
           if (l.weight) bits.push(l.weight + " kg");
           if (l.feel) bits.push(esc(l.feel));
+          if (l.hrAvg) bits.push(`❤️ 평균 ${l.hrAvg}${l.hrMax ? " / 최대 "+l.hrMax : ""}`);
           const r = rowLogs.find(x => x.date === l.date);
-          if (r) bits.push(`🚣 ${mmss(r.sec)}${r.kcal ? " "+r.kcal+"kcal" : ""}`);
+          if (r) bits.push(`🚣 ${mmss(r.sec)}${r.kcal ? " "+r.kcal+"kcal" : ""}${r.hrAvg ? " ❤️"+r.hrAvg : ""}`);
           return `<div class="log">
             <div>
               <div style="font-weight:700;font-size:15px">${l.date.slice(5).replace("-","/")} · ${esc(l.title || (l.type==="KB"?"케틀벨":"불가리안백"))}</div>
