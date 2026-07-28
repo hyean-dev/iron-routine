@@ -116,7 +116,20 @@ const KEY_LEVELS = "iron:levels";
 let levels = {};
 try { levels = JSON.parse(localStorage.getItem(KEY_LEVELS) || "{}"); } catch(e){}
 
+const KEY_ROWS = "iron:rows";
+let rowLogs = [];
+try { rowLogs = JSON.parse(localStorage.getItem(KEY_ROWS) || "[]"); } catch(e){ rowLogs = []; }
+let rowMode = "idle";   // idle | run
+let rowSec = 0, rowTick = null;
+const ROW_MET = 6.5;    // 대화 가능한 페이스 로잉
+
 const week = Math.max(0, Math.floor((new Date(todayKey) - new Date(startDate)) / (7*864e5)));
+
+function resetWeek(){
+  if (!confirm("오늘을 1주차 1일로 다시 시작할까?\n(지난 운동 기록은 그대로 남아있어)")) return;
+  localStorage.setItem(KEY_START, todayKey);
+  location.reload();
+}
 
 // ── 오늘의 계획 (MET: 운동 강도 계수 — 칼로리 = MET × 체중kg × 시간h)
 function kbColor(w){
@@ -128,56 +141,69 @@ function kbColor(w){
   if (w >= 16) return "#F2B705";      // 노랑
   return "#3E7CB1";                    // 파랑 (12~15kg)
 }
-function planFor(d, wk){
-  const day = d.getDay();
+function planFor(d, wk, dayOv){
+  const day = (dayOv === null || dayOv === undefined) ? d.getDay() : dayOv;
   const kbW = levels.KBW || 16;       // 현재 케틀벨 무게
   // 매월 마지막 수요일 = 매치 테스트 13' 풀버전 (월간 벤치마크)
   const lastDayOfMonth = new Date(d.getFullYear(), d.getMonth()+1, 0).getDate();
   const isLastWed = day === 3 && (d.getDate() + 7 > lastDayOfMonth);
   if (day === 1 || day === 5) return {
     type:"KB", title:"케틀벨 · 강", color:kbColor(kbW), weight:kbW+"kg",
-    rounds: Math.min(5 + (levels.KB || 0), 10), rest:60, unit:"라운드", met:9.8, prog:true, maxRounds:10, kbW, loadW:kbW,
+    rounds: Math.min(5 + (levels.KB || 0), 10), rest:60, unit:"라운드", met:9.8, prog:true, maxRounds:10, kbW, loadW:kbW, rowMin:10,
     moves:[{n:"투핸드 스윙",r:"10회"},{n:"클린 & 프레스",r:"좌 3 · 우 3"}],
     cue:"허리가 아니라 엉덩이로 튕긴다. 프레스는 몸통 조이고 수직으로."
   };
   if (isLastWed) return {
     type:"BB", title:"매치 테스트 13'", color:"#7A8450", weight:"17kg",
-    rounds:3, rest:60, workSec:180, unit:"피리어드", met:10.3, loadW:17,
+    rounds:3, rest:60, workSec:180, unit:"피리어드", met:10.3, loadW:17, rowMin:10,
     moves:[{n:"워밍업 · 가벼운 스핀",r:"2분"},{n:"① 스핀",r:"좌 10 · 우 10"},{n:"② 스윙 스내치",r:"10회"},{n:"③ 암 토스",r:"좌 10 · 우 10"},{n:"④ 푸시업",r:"10회"}],
     cue:"월간 시험날 — 17kg 백 고정, 조건이 같아야 비교가 된다. 3분 안에 최대한 여러 바퀴, 지난달을 이기면 합격."
   };
   if (day === 3) { const bbW = levels.BBW || 17; return {
     type:"SNA", title:"스윙 스내치 · 강", color:"#7A8450", weight:bbW+"kg",
-    rounds: Math.min(4 + (levels.SNA || 0), 8), rest:60, unit:"라운드", met:9.0, prog:true, maxRounds:8, bbW, loadW:bbW,
+    rounds: Math.min(4 + (levels.SNA || 0), 8), rest:60, unit:"라운드", met:9.0, prog:true, maxRounds:8, bbW, loadW:bbW, rowMin:10,
     moves:[{n:"스윙 스내치",r:"10회"},{n:"푸시업",r:"10회"}],
     cue:"매치테스트에서 제일 숨차는 종목. 백이 이마 위로 넘어갈 때 팔이 아니라 엉덩이 힘으로."
   }; }
   if (day === 2) return {
     type:"SPN", title:"스핀 & 푸시업 · 중", color:"#7A8450", weight:"17kg", loadW:17,
-    rounds:3, rest:60, unit:"라운드", met:7.0,
+    rounds:3, rest:60, unit:"라운드", met:7.0, rowMin:12,
     moves:[{n:"스핀",r:"좌 10 · 우 10"},{n:"푸시업",r:"10회"}],
     cue:"스핀은 팔이 아니라 몸통 회전으로. 어깨 힘 빼고 원을 크게 — 매치테스트 1번 종목 연습."
   };
   if (day === 4) { const lw = Math.max(12, (levels.KBW || 16) - 2); return {
     type:"LSW", title:"라이트 스윙 · 약", color:"#4A6B8A", weight:lw+"kg", loadW:lw,
-    rounds:4, rest:60, unit:"라운드", met:6.0,
+    rounds:4, rest:60, unit:"라운드", met:6.0, rowMin:15,
     moves:[{n:"투핸드 스윙 (60% 페이스)",r:"10회"}],
     cue:"전력의 60%만. 폼 다듬는 연습 시간이야. 숨이 크게 차면 과속 — 내일은 강한 날이다."
   }; }
   if (day === 6) return {
     type:"ARM", title:"암 토스 & 스핀 · 중", color:"#7A8450", weight:"17kg", loadW:17,
-    rounds:3, rest:60, unit:"라운드", met:7.0,
+    rounds:3, rest:60, unit:"라운드", met:7.0, rowMin:12,
     moves:[{n:"암 토스",r:"좌 10 · 우 10"},{n:"스핀",r:"좌 10 · 우 10"}],
     cue:"매치테스트 3번 종목 연습. 토스는 던지고 받는 리듬이 핵심 — 주말답게 즐기면서."
   };
   return {
     type:"RCV", title:"리커버리 스핀 · 약", color:"#4A6B8A", weight:"17kg", loadW:17,
-    rounds:2, rest:30, unit:"라운드", met:3.5,
+    rounds:2, rest:30, unit:"라운드", met:3.5, rowMin:15,
     moves:[{n:"가벼운 스핀",r:"좌 10 · 우 10"}],
     cue:"한 주를 닫는 날. 몸 풀듯 천천히 돌리고, 끝나면 아내랑 30분 산책. 내일 월요일, 다시 강한 날이다."
   };
 }
-const plan = planFor(today, week);
+let dayOverride = null;
+let plan = planFor(today, week, dayOverride);
+function setDay(v){
+  const nv = (v === "") ? null : Number(v);
+  if (doneRounds > 0 || mode !== "idle") {
+    if (!confirm("진행 중인 세션 기록이 초기화돼. 요일을 바꿀까?")) { render(); return; }
+  }
+  clearInterval(tick); tick = null;
+  mode = "idle"; doneRounds = 0; totalSec = 0; workSec = 0; workT = 0; restT = 0;
+  roundSecs = []; feel = null; result = null; ended = false;
+  dayOverride = nv;
+  plan = planFor(today, week, dayOverride);
+  render();
+}
 const allDone = () => ended || (plan.rounds > 0 && doneRounds >= plan.rounds);
 function quitSession(){
   ended = true; result = "fail"; mode = "idle";
@@ -198,13 +224,15 @@ function ensureTick(){
       totalSec++;
       if (plan.workSec) { // BB 카운트다운
         workT--;
-        if (workT <= 0) { finishRound(plan.workSec); return; }
+        if (workT <= 0) { beep(); finishRound(plan.workSec); return; }
+        if (workT <= 3) tickBeep();
       } else workSec++;   // KB 스톱워치
       updateClock();
     } else if (mode === "rest") {
       totalSec++;
       restT--;
-      if (restT <= 0) { mode = "idle"; stopTickIfIdle(); render(); return; }
+      if (restT <= 0) { beep(); mode = "idle"; stopTickIfIdle(); render(); return; }
+      if (restT <= 3) tickBeep();
       updateClock();
     } else stopTickIfIdle();
   }, 1000);
@@ -217,11 +245,13 @@ function updateClock(){
   else if (mode === "rest") el.textContent = restT;
 }
 function startRound(){
+  initAudio();
   mode = "work";
   if (plan.workSec) workT = plan.workSec; else workSec = 0;
   ensureTick(); render();
 }
 function finishRound(elapsed){
+  initAudio();
   roundSecs.push(elapsed);
   doneRounds++;
   if (doneRounds < plan.rounds) { mode = "rest"; restT = plan.rest; ensureTick(); }
@@ -229,6 +259,32 @@ function finishRound(elapsed){
   render();
 }
 function skipRest(){ mode = "idle"; restT = 0; stopTickIfIdle(); render(); }
+
+// ── 로잉머신 (본운동 후 유산소, 대화 가능한 페이스)
+function rowLogToday(){ return rowLogs.find(r => r.date === todayKey); }
+function rowStart(){
+  initAudio();
+  rowMode = "run";
+  const prev = rowLogToday();
+  if (prev) rowSec = prev.sec;   // 이어서 타기
+  if (!rowTick) rowTick = setInterval(() => {
+    rowSec++;
+    const left = plan.rowMin*60 - rowSec;
+    if (left === 0) beep();
+    else if (left > 0 && left <= 3) tickBeep();
+    const el = document.getElementById("rowClock");
+    if (el) el.textContent = left >= 0 ? mmss(left) : "+" + mmss(-left);
+  }, 1000);
+  render();
+}
+function rowFinish(){
+  clearInterval(rowTick); rowTick = null; rowMode = "idle";
+  const kcal = profile.weight ? Math.round(ROW_MET * profile.weight * (rowSec/3600)) : null;
+  rowLogs = [{ date: todayKey, sec: rowSec, kcal, target: plan.rowMin*60 }, ...rowLogs.filter(r => r.date !== todayKey)];
+  localStorage.setItem(KEY_ROWS, JSON.stringify(rowLogs));
+  rowSec = 0;
+  render();
+}
 
 function saveLog(){
   const entry = {
@@ -256,7 +312,7 @@ function saveLog(){
 }
 function exportCSV(){
   if (logs.length === 0) { alert("아직 내보낼 기록이 없어."); return; }
-  const head = ["날짜","루틴","기구 무게(kg)","완료","목표","결과","컨디션","시간","kcal","몸무게(kg)","라운드별 시간"];
+  const head = ["날짜","루틴","기구 무게(kg)","완료","목표","결과","컨디션","시간","kcal","몸무게(kg)","라운드별 시간","로잉 시간","로잉 kcal"];
   const rows = [...logs].sort((a,b) => a.date < b.date ? -1 : 1).map(l => [
     l.date,
     l.title || l.type,
@@ -268,7 +324,9 @@ function exportCSV(){
     l.durSec ? mmss(l.durSec) : "",
     l.kcal ?? "",
     l.weight ?? "",
-    (l.roundSecs || []).map((s,i) => (i+1)+"R "+mmss(s)).join(" / ")
+    (l.roundSecs || []).map((s,i) => (i+1)+"R "+mmss(s)).join(" / "),
+    (() => { const r = rowLogs.find(x => x.date === l.date); return r ? mmss(r.sec) : ""; })(),
+    (() => { const r = rowLogs.find(x => x.date === l.date); return r && r.kcal ? r.kcal : ""; })()
   ]);
   const csv = "\uFEFF" + [head, ...rows]
     .map(r => r.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(","))
@@ -279,6 +337,59 @@ function exportCSV(){
   a.download = "iron-routine-" + todayKey + ".csv";
   a.click();
   URL.revokeObjectURL(a.href);
+}
+
+// ── 알림: 짧은 비프음 3회 + 진동 (Web Audio, 외부 파일 불필요)
+let audioCtx = null;
+let soundOn = localStorage.getItem("iron:sound") !== "off";
+function toggleSound(){
+  soundOn = !soundOn;
+  localStorage.setItem("iron:sound", soundOn ? "on" : "off");
+  if (soundOn) { initAudio(); beep(); }
+  render();
+}
+function initAudio(){
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  } catch(e){}
+}
+function beep(){
+  if (!soundOn) return;
+  try {
+    initAudio();
+    if (!audioCtx) return;
+    [0, 0.28, 0.56].forEach((delay, i) => {
+      const t = audioCtx.currentTime + delay;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(i === 2 ? 1150 : 880, t);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(t); osc.stop(t + 0.24);
+    });
+  } catch(e){}
+  try { if (navigator.vibrate) navigator.vibrate([180, 90, 180, 90, 260]); } catch(e){}
+}
+function tickBeep(){
+  if (!soundOn) return;
+  try {
+    if (!audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(660, t);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.2, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + 0.14);
+  } catch(e){}
+  try { if (navigator.vibrate) navigator.vibrate(60); } catch(e){}
 }
 
 function saveProfile(){
@@ -297,6 +408,9 @@ function render(){
   const workoutLogs = logs.filter(l => l.type !== "REST");
   const monthLogs = workoutLogs.filter(l => l.date.slice(0,7) === todayKey.slice(0,7));
   const monthKcal = monthLogs.reduce((s,l) => s + (l.kcal || 0), 0);
+  const monthRowKcal = rowLogs
+    .filter(r => r.date.slice(0,7) === todayKey.slice(0,7))
+    .reduce((s,r) => s + (r.kcal || 0), 0);
 
   let body = "";
   if (view === "today") {
@@ -358,6 +472,41 @@ function render(){
       counter = `<div class="card counter">${inner}</div>`;
     }
 
+    // ── 로잉 카드
+    let rowCard = "";
+    if (plan.rowMin) {
+      const rDone = rowLogToday();
+      let rInner;
+      if (rowMode === "run") {
+        const left = plan.rowMin*60 - rowSec;
+        rInner = `<div class="label" style="color:#4A9DB5">로잉 진행 중 · 대화 가능한 페이스</div>
+          <div class="big" id="rowClock" style="color:#4A9DB5">${left >= 0 ? mmss(left) : "+"+mmss(-left)}</div>
+          <button class="primary" style="background:#4A9DB5" onclick="rowFinish()">로잉 종료</button>`;
+      } else if (rDone) {
+        rInner = `<div class="label" style="color:#4A9DB5">로잉 완료 ✓</div>
+          <div class="session-line">${mmss(rDone.sec)}${rDone.kcal ? ` · <b style="color:#4A9DB5">약 ${rDone.kcal} kcal</b>` : ""}</div>
+          <button class="link" onclick="rowStart()">더 타기</button>`;
+      } else {
+        rInner = `<div class="label" style="color:#4A9DB5">로잉 · 오늘 ${plan.rowMin}분</div>
+          <button class="primary" style="background:#4A9DB5" onclick="rowStart()">로잉 시작</button>`;
+      }
+      rowCard = `<div class="card counter">${rInner}
+        <div class="cue" style="border-left:3px solid #4A9DB5;margin-top:12px;text-align:left">분당 20~24스트로크. 옆사람과 말할 수 있으면 맞는 강도야. 허리 뻐근하면 그날은 바로 중단.</div>
+      </div>`;
+    }
+
+    // ── 요일 루틴 선택 (약속·일정 변경 대응)
+    const DAY_LABEL = ["일 · 리커버리","월 · 케틀벨","화 · 스핀","수 · 스내치","목 · 라이트","금 · 케틀벨","토 · 암토스"];
+    const daySel = `
+      <div class="card" style="padding:12px 14px">
+        <div class="label" style="margin-bottom:8px">오늘 할 루틴</div>
+        <select onchange="setDay(this.value)" style="width:100%;padding:11px;border-radius:10px;background:#1C1E22;color:#EDEEF0;border:1px solid #2E3238;font-size:15px">
+          <option value="" ${dayOverride === null ? "selected" : ""}>오늘 요일대로 (${DAY_LABEL[today.getDay()]})</option>
+          ${[1,2,3,4,5,6,0].map(d => `<option value="${d}" ${dayOverride === d ? "selected" : ""}>${DAY_LABEL[d]}</option>`).join("")}
+        </select>
+        ${dayOverride !== null ? `<div class="bmi-line" style="margin-top:8px">요일 변경됨 — 기록과 진급은 이 루틴 기준으로 쌓여.</div>` : ""}
+      </div>`;
+
     // ── 몸 기록 카드
     const bmi = (profile.weight && profile.height)
       ? (profile.weight / Math.pow(profile.height/100, 2)).toFixed(1) : null;
@@ -373,6 +522,7 @@ function render(){
       </div>`;
 
     body = `
+      ${daySel}
       <div class="card">
         <div class="plan-head">
           <div class="badge" style="background:${plan.color};font-size:${plan.weight?15:20}px">${plan.weight || "휴"}</div>
@@ -385,12 +535,14 @@ function render(){
         <div class="cue" style="border-left:3px solid ${plan.color}">${esc(plan.cue)}</div>
       </div>
       ${counter}
+      ${rowCard}
       ${bodyCard}
       <div class="stats">
         <div class="stat"><div class="n">${monthLogs.length}</div><div class="t">이번 달 운동</div></div>
-        <div class="stat"><div class="n">${monthKcal}</div><div class="t">이번 달 kcal</div></div>
+        <div class="stat"><div class="n">${monthKcal + monthRowKcal}</div><div class="t">이번 달 kcal</div></div>
         <div class="stat"><div class="n" style="color:var(--kb)">${week+1}</div><div class="t">주차</div></div>
-      </div>`;
+      </div>
+      <button class="link" style="width:100%;margin-top:12px" onclick="resetWeek()">오늘부터 1주차로 다시 시작</button>`;
   } else {
     const exportBtn = `<button class="ghost" style="width:100%;margin-bottom:14px;padding:12px 0" onclick="exportCSV()">📥 엑셀용 CSV 내보내기</button>`;
     body = exportBtn + (workoutLogs.length === 0
@@ -403,6 +555,8 @@ function render(){
           if (l.kcal) bits.push(l.kcal + " kcal");
           if (l.weight) bits.push(l.weight + " kg");
           if (l.feel) bits.push(esc(l.feel));
+          const r = rowLogs.find(x => x.date === l.date);
+          if (r) bits.push(`🚣 ${mmss(r.sec)}${r.kcal ? " "+r.kcal+"kcal" : ""}`);
           return `<div class="log">
             <div>
               <div style="font-weight:700;font-size:15px">${l.date.slice(5).replace("-","/")} · ${esc(l.title || (l.type==="KB"?"케틀벨":"불가리안백"))}</div>
@@ -419,6 +573,7 @@ function render(){
         <div class="eyebrow">IRON ROUTINE · ${week+1}주차</div>
         <div class="date">${today.getMonth()+1}월 ${today.getDate()}일 (${DAY_NAMES[today.getDay()]})</div>
       </div>
+      <button class="ghost" onclick="toggleSound()" style="margin-right:6px;padding:8px 10px">${soundOn ? "🔔" : "🔕"}</button>
       <button class="ghost" onclick="view=view==='today'?'history':'today';render()">${view==="today"?"기록 보기":"오늘로"}</button>
     </div>
     ${body}`;
