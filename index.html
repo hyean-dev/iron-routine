@@ -116,6 +116,43 @@ const KEY_LEVELS = "iron:levels";
 let levels = {};
 try { levels = JSON.parse(localStorage.getItem(KEY_LEVELS) || "{}"); } catch(e){}
 
+// ── 수면 기록
+const KEY_SLEEP = "iron:sleep";
+let sleepLogs = [];
+try { sleepLogs = JSON.parse(localStorage.getItem(KEY_SLEEP) || "[]"); } catch(e){ sleepLogs = []; }
+const SLEEP_TARGET = 7.5, SLEEP_FLOOR = 7.0;
+let sleepEdit = false;
+let pickBed = null, pickWake = null;
+
+function sleepToday(){ return sleepLogs.find(x => x.date === todayKey); }
+function sleepHours(bed, wake){
+  const [bh, bm] = bed.split(":").map(Number), [wh, wm] = wake.split(":").map(Number);
+  let mins = (wh*60 + wm) - (bh*60 + bm);
+  if (mins <= 0) mins += 1440;          // 자정 넘김
+  return Math.round(mins / 6) / 10;      // 0.1시간 단위
+}
+function setBed(v){ pickBed = v; if (pickWake) saveSleep(); else render(); }
+function setWake(v){ pickWake = v; if (pickBed) saveSleep(); else render(); }
+function saveSleep(){
+  if (!pickBed || !pickWake) return;
+  const h = sleepHours(pickBed, pickWake);
+  sleepLogs = [{ date: todayKey, bed: pickBed, wake: pickWake, hours: h }, ...sleepLogs.filter(x => x.date !== todayKey)];
+  localStorage.setItem(KEY_SLEEP, JSON.stringify(sleepLogs));
+  pickBed = null; pickWake = null; sleepEdit = false;
+  render();
+}
+function editSleep(){ const t = sleepToday(); if (t) { pickBed = null; pickWake = null; } sleepEdit = true; render(); }
+function sleepAvg(n){
+  const recent = sleepLogs.slice(0, n);
+  if (!recent.length) return null;
+  return Math.round(recent.reduce((s,x) => s + x.hours, 0) / recent.length * 10) / 10;
+}
+function sleepStreak(){   // 연속으로 7시간 이상 잔 일수
+  let c = 0;
+  for (const x of sleepLogs) { if (x.hours >= SLEEP_FLOOR) c++; else break; }
+  return c;
+}
+
 const KEY_ROWS = "iron:rows";
 let rowLogs = [];
 try { rowLogs = JSON.parse(localStorage.getItem(KEY_ROWS) || "[]"); } catch(e){ rowLogs = []; }
@@ -379,7 +416,7 @@ function saveLog(){
 }
 function exportCSV(){
   if (logs.length === 0) { alert("아직 내보낼 기록이 없어."); return; }
-  const head = ["날짜","루틴","기구 무게(kg)","완료","목표","결과","컨디션","시간","kcal","몸무게(kg)","라운드별 시간","평균 심박","최대 심박","로잉 시간","로잉 kcal","로잉 평균심박"];
+  const head = ["날짜","루틴","기구 무게(kg)","완료","목표","결과","컨디션","시간","kcal","몸무게(kg)","라운드별 시간","평균 심박","최대 심박","로잉 시간","로잉 kcal","로잉 평균심박","수면시간","취침","기상"];
   const rows = [...logs].sort((a,b) => a.date < b.date ? -1 : 1).map(l => [
     l.date,
     l.title || l.type,
@@ -395,7 +432,10 @@ function exportCSV(){
     l.hrAvg ?? "", l.hrMax ?? "",
     (() => { const r = rowLogs.find(x => x.date === l.date); return r ? mmss(r.sec) : ""; })(),
     (() => { const r = rowLogs.find(x => x.date === l.date); return r && r.kcal ? r.kcal : ""; })(),
-    (() => { const r = rowLogs.find(x => x.date === l.date); return r && r.hrAvg ? r.hrAvg : ""; })()
+    (() => { const r = rowLogs.find(x => x.date === l.date); return r && r.hrAvg ? r.hrAvg : ""; })(),
+    (() => { const x = sleepLogs.find(v => v.date === l.date); return x ? x.hours : ""; })(),
+    (() => { const x = sleepLogs.find(v => v.date === l.date); return x ? x.bed : ""; })(),
+    (() => { const x = sleepLogs.find(v => v.date === l.date); return x ? x.wake : ""; })()
   ]);
   const csv = "\uFEFF" + [head, ...rows]
     .map(r => r.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(","))
@@ -551,6 +591,39 @@ function render(){
       counter = `<div class="card counter">${inner}</div>`;
     }
 
+    // ── 수면 카드
+    const BEDS = ["22:30","23:00","23:15","23:30","00:00","00:30","01:00"];
+    const WAKES = ["06:00","06:30","07:00","07:30","08:00"];
+    const sl = sleepToday();
+    const av7 = sleepAvg(7), stk = sleepStreak();
+    let sleepCard;
+    if (sl && !sleepEdit) {
+      const short = sl.hours < SLEEP_FLOOR;
+      const col = short ? "#C0392B" : (sl.hours >= SLEEP_TARGET ? "#5B8266" : "#F2B705");
+      sleepCard = `<div class="card" style="padding:14px">
+        <div class="label" style="margin-bottom:8px">어젯밤 수면</div>
+        <div class="session-line">
+          <b style="color:${col};font-size:26px">${sl.hours}시간</b>
+          <span class="sub" style="margin-left:8px">${sl.bed} → ${sl.wake}</span>
+        </div>
+        <div class="bmi-line" style="margin-top:8px">
+          ${av7 !== null ? `최근 7일 평균 ${av7}시간` : ""}${stk > 1 ? ` · 7시간 이상 ${stk}일 연속 🔥` : ""}
+        </div>
+        ${short ? `<div class="cue" style="border-left:3px solid #C0392B;margin-top:10px;text-align:left">7시간 아래야. 오늘은 강도 올리지 말고 라운드 하나 줄여도 돼. 대신 오늘 밤 취침을 앞당기는 게 이득.</div>` : ""}
+        <button class="link" onclick="editSleep()">수정</button>
+      </div>`;
+    } else {
+      const chip = (v, sel, fn) => `<button onclick="${fn}('${v}')" style="padding:9px 12px;margin:3px;border-radius:9px;font-size:14px;border:1px solid ${sel ? "#F2B705" : "#2E3238"};background:${sel ? "#F2B705" : "#1C1E22"};color:${sel ? "#111" : "#EDEEF0"};font-weight:${sel ? "700" : "500"}">${v}</button>`;
+      sleepCard = `<div class="card" style="padding:14px">
+        <div class="label" style="margin-bottom:6px">어젯밤 수면 기록</div>
+        <div class="sub" style="text-align:left;margin-bottom:4px">잔 시각</div>
+        <div style="margin-bottom:10px">${BEDS.map(v => chip(v, pickBed === v, "setBed")).join("")}</div>
+        <div class="sub" style="text-align:left;margin-bottom:4px">일어난 시각</div>
+        <div>${WAKES.map(v => chip(v, pickWake === v, "setWake")).join("")}</div>
+        <div class="bmi-line" style="margin-top:10px">둘 다 고르면 저장돼. 목표는 ${SLEEP_TARGET}시간, 마지노선 ${SLEEP_FLOOR}시간.</div>
+      </div>`;
+    }
+
     // ── 심박 카드
     const connected = !!(hrDevice && hrDevice.gatt && hrDevice.gatt.connected);
     const zNow = hrZone(hrNow);
@@ -622,6 +695,7 @@ function render(){
       </div>`;
 
     body = `
+      ${sleepCard}
       ${daySel}
       ${hrCard}
       <div class="card">
@@ -657,6 +731,8 @@ function render(){
           if (l.weight) bits.push(l.weight + " kg");
           if (l.feel) bits.push(esc(l.feel));
           if (l.hrAvg) bits.push(`❤️ 평균 ${l.hrAvg}${l.hrMax ? " / 최대 "+l.hrMax : ""}`);
+          const sp = sleepLogs.find(x => x.date === l.date);
+          if (sp) bits.push(`😴 ${sp.hours}h`);
           const r = rowLogs.find(x => x.date === l.date);
           if (r) bits.push(`🚣 ${mmss(r.sec)}${r.kcal ? " "+r.kcal+"kcal" : ""}${r.hrAvg ? " ❤️"+r.hrAvg : ""}`);
           return `<div class="log">
