@@ -168,67 +168,58 @@ function resetWeek(){
   location.reload();
 }
 
-// ── 오늘의 계획 (MET: 운동 강도 계수 — 칼로리 = MET × 체중kg × 시간h)
-function kbColor(w){
-  // 경기용 케틀벨 색 규격
-  if (w >= 32) return "#C0392B";      // 빨강
-  if (w >= 28) return "#E67E22";      // 주황
-  if (w >= 24) return "#27AE60";      // 초록
-  if (w >= 20) return "#8E44AD";      // 보라
-  if (w >= 16) return "#F2B705";      // 노랑
-  return "#3E7CB1";                    // 파랑 (12~15kg)
-}
+// ── 매치테스트 동작 사전 (출처: 사용자 제공 매치테스트 프로토콜 + 코칭 큐)
+const CUE_CATCH = "받을 때: 등이 먼저 닿는 게 아니라 팔꿈치부터. 팔꿈치를 최소 각도로 좁힌 상태에서 옆 팔꿈치가 닿고, 그다음 백이 몸을 감싸는 순서. 먼저 앉지 말고 백이 닿기 시작하는 순간부터 같이 앉으면서 충격을 죽인다.";
+const M = {
+  spin:   { n:"수플렉스 스핀",        r:"좌 10 · 우 10", cue:"대각선까지만." },
+  row:    { n:"벤트오버 로우",        r:"10회",          cue:"긴장 유지한 채로 바닥에 찍었다가 올리기." },
+  swSq:   { n:"스윙 스쿼트",          r:"10회",          cue:"백이 앞으로 올 때 천천히 허리 펴면서 스쿼트." },
+  lamb:   { n:"램 스윙",              r:"좌 5 · 우 5",   cue:"날개뼈가 아니라 승모근 쪽으로 올리기. 양 주먹이 정수리보다 위에 있으면 성공, 아래면 날개뼈 라인으로 떨어진 것.", catch:true },
+  shSq:   { n:"숄더레이즈 스쿼트",     r:"10회",          cue:"배꼽 앞에서 눈높이까지만. 앉으면서 시선이 맞아지니 더 들 필요 없음. 몸으로 복귀할 때는 인사하듯 상체로 같이 브레이크." },
+  armThr: { n:"스핀 앤 암 스로 콤보",  r:"5회",           cue:"발 간격을 골반 너비보다 좁게. 두 발 사이에 발 하나 들어갈 정도(넓어도 두 개까지).", catch:true },
+  snatch: { n:"수플렉스 스내치",       r:"10회",          cue:null, catch:true },
+  easy:   { n:"가벼운 스핀",          r:"좌 10 · 우 10", cue:"대각선까지만. 오늘은 회복이 목적이니 속도 내지 말 것." }
+};
+const PERIODS = [
+  { key:"P1", label:"1피리어드", capSec:180, moves:[M.spin, M.row,  M.swSq] },
+  { key:"P2", label:"2피리어드", capSec:300, moves:[M.lamb, M.spin, M.shSq] },
+  { key:"P3", label:"3피리어드", capSec:180, moves:[M.armThr, M.spin, M.snatch] }
+];
+const BAG = () => levels.BBW || 17;
+
 function planFor(d, wk, dayOv){
   const day = (dayOv === null || dayOv === undefined) ? d.getDay() : dayOv;
-  const kbW = levels.KBW || 16;       // 현재 케틀벨 무게
-  // 매월 마지막 수요일 = 매치 테스트 13' 풀버전 (월간 벤치마크)
-  const lastDayOfMonth = new Date(d.getFullYear(), d.getMonth()+1, 0).getDate();
-  const isLastWed = day === 3 && (d.getDate() + 7 > lastDayOfMonth);
-  if (day === 1 || day === 5) return {
-    type:"KB", title:"케틀벨 · 강", color:kbColor(kbW), weight:kbW+"kg",
-    rounds: Math.min(5 + (levels.KB || 0), 10), rest:60, unit:"라운드", met:9.8, prog:true, maxRounds:10, kbW, loadW:kbW, rowMin:10,
-    moves:[{n:"투핸드 스윙",r:"10회"},{n:"클린 & 프레스",r:"좌 3 · 우 3"}],
-    cue:"허리가 아니라 엉덩이로 튕긴다. 프레스는 몸통 조이고 수직으로."
+  const bw = BAG();
+  const train = (pi, rowMin) => {
+    const P = PERIODS[pi];
+    return {
+      type:P.key, title:P.label + " 훈련", color:"#7A8450", weight:bw+"kg", loadW:bw,
+      rounds:3, rest:60, unit:"세트", met:8.5, met2:8.5, capSec:P.capSec, rowMin,
+      moves:P.moves, judge:true,
+      cue:`3세트를 합쳐 ${mmss(P.capSec)} 안에 끝나면 성공. 세트 사이 휴식은 최대 1분 — 회복이 되면 1분 안 채우고 바로 들어가도 돼.`
+    };
   };
-  if (isLastWed) return {
-    type:"BB", title:"매치 테스트 13'", color:"#7A8450", weight:"17kg",
-    rounds:3, rest:60, workSec:180, unit:"피리어드", met:10.3, loadW:17, rowMin:10,
-    moves:[{n:"워밍업 · 가벼운 스핀",r:"2분"},{n:"① 스핀",r:"좌 10 · 우 10"},{n:"② 스윙 스내치",r:"10회"},{n:"③ 암 토스",r:"좌 10 · 우 10"},{n:"④ 푸시업",r:"10회"}],
-    cue:"월간 시험날 — 17kg 백 고정, 조건이 같아야 비교가 된다. 3분 안에 최대한 여러 바퀴, 지난달을 이기면 합격."
-  };
-  if (day === 3) { const bbW = levels.BBW || 17; return {
-    type:"SNA", title:"스윙 스내치 · 강", color:"#7A8450", weight:bbW+"kg",
-    rounds: Math.min(4 + (levels.SNA || 0), 8), rest:60, unit:"라운드", met:9.0, prog:true, maxRounds:8, bbW, loadW:bbW, rowMin:10,
-    moves:[{n:"스윙 스내치",r:"10회"},{n:"푸시업",r:"10회"}],
-    cue:"매치테스트에서 제일 숨차는 종목. 백이 이마 위로 넘어갈 때 팔이 아니라 엉덩이 힘으로."
-  }; }
-  if (day === 2) return {
-    type:"SPN", title:"스핀 & 푸시업 · 중", color:"#7A8450", weight:"17kg", loadW:17,
-    rounds:3, rest:60, unit:"라운드", met:7.0, rowMin:12,
-    moves:[{n:"스핀",r:"좌 10 · 우 10"},{n:"푸시업",r:"10회"}],
-    cue:"스핀은 팔이 아니라 몸통 회전으로. 어깨 힘 빼고 원을 크게 — 매치테스트 1번 종목 연습."
-  };
-  if (day === 4) { const lw = Math.max(12, (levels.KBW || 16) - 2); return {
-    type:"LSW", title:"라이트 스윙 · 약", color:"#4A6B8A", weight:lw+"kg", loadW:lw,
-    rounds:4, rest:60, unit:"라운드", met:6.0, rowMin:15,
-    moves:[{n:"투핸드 스윙 (60% 페이스)",r:"10회"}],
-    cue:"전력의 60%만. 폼 다듬는 연습 시간이야. 숨이 크게 차면 과속 — 내일은 강한 날이다."
-  }; }
+  if (day === 1) return train(0, 10);
+  if (day === 3) return train(1, 10);
+  if (day === 5) return train(2, 10);
   if (day === 6) return {
-    type:"ARM", title:"암 토스 & 스핀 · 중", color:"#7A8450", weight:"17kg", loadW:17,
-    rounds:3, rest:60, unit:"라운드", met:7.0, rowMin:12,
-    moves:[{n:"암 토스",r:"좌 10 · 우 10"},{n:"스핀",r:"좌 10 · 우 10"}],
-    cue:"매치테스트 3번 종목 연습. 토스는 던지고 받는 리듬이 핵심 — 주말답게 즐기면서."
+    type:"MATCH", title:"매치 테스트 13'", color:"#C0392B", weight:bw+"kg", loadW:bw,
+    rounds:3, rest:60, unit:"피리어드", met:10.3, rowMin:0, matchMode:true,
+    blocks:PERIODS, moves:PERIODS[0].moves, judge:true,
+    cue:"본 시합. 피리어드 안에서는 쉬지 않고 3세트, 제한시간을 넘기면 그 피리어드는 실패. 피리어드 사이에만 1분 쉰다."
   };
+  const rowMin = (day === 2) ? 12 : 15;
   return {
-    type:"RCV", title:"리커버리 스핀 · 약", color:"#4A6B8A", weight:"17kg", loadW:17,
-    rounds:2, rest:30, unit:"라운드", met:3.5, rowMin:15,
-    moves:[{n:"가벼운 스핀",r:"좌 10 · 우 10"}],
-    cue:"한 주를 닫는 날. 몸 풀듯 천천히 돌리고, 끝나면 아내랑 30분 산책. 내일 월요일, 다시 강한 날이다."
+    type:"RCV", title:"리커버리 · 약", color:"#4A6B8A", weight:bw+"kg", loadW:bw,
+    rounds:2, rest:30, unit:"세트", met:3.5, rowMin,
+    moves:[M.easy],
+    cue:"강한 날 사이를 잇는 날. 숨이 차면 과속이야. 오늘 몫은 로잉이 본편."
   };
 }
 let dayOverride = null;
+let blockIdx = 0, blockResults = [], lastMark = 0, pendingAdvance = false;
 let plan = planFor(today, week, dayOverride);
+const curBlock = () => (plan.blocks ? plan.blocks[blockIdx] : null);
 function setDay(v){
   const nv = (v === "") ? null : Number(v);
   if (doneRounds > 0 || mode !== "idle") {
@@ -237,11 +228,12 @@ function setDay(v){
   clearInterval(tick); tick = null;
   mode = "idle"; doneRounds = 0; totalSec = 0; workSec = 0; workT = 0; restT = 0;
   roundSecs = []; feel = null; result = null; ended = false;
+  blockIdx = 0; blockResults = []; lastMark = 0; pendingAdvance = false;
   dayOverride = nv;
   plan = planFor(today, week, dayOverride);
   render();
 }
-const allDone = () => ended || (plan.rounds > 0 && doneRounds >= plan.rounds);
+const allDone = () => ended || (!plan.matchMode && plan.rounds > 0 && doneRounds >= plan.rounds);
 function quitSession(){
   ended = true; result = "fail"; mode = "idle";
   stopTickIfIdle(); render();
@@ -317,17 +309,21 @@ function ensureTick(){
   tick = setInterval(() => {
     if (hrNow && (mode === "work" || mode === "rest")) hrSamples.push(hrNow);
     if (mode === "work") {
-      totalSec++;
-      if (plan.workSec) { // BB 카운트다운
+      totalSec++; workSec++;
+      if (plan.matchMode) {            // 피리어드 제한시간 카운트다운
         workT--;
-        if (workT <= 0) { beep(); finishRound(plan.workSec); return; }
+        if (workT <= 0) { beep(); blockDone(false); return; }
         if (workT <= 3) tickBeep();
-      } else workSec++;   // KB 스톱워치
+      }
       updateClock();
     } else if (mode === "rest") {
       totalSec++;
       restT--;
-      if (restT <= 0) { beep(); mode = "idle"; stopTickIfIdle(); render(); return; }
+      if (restT <= 0) {
+        beep();
+        if (pendingAdvance) { pendingAdvance = false; blockIdx++; doneRounds = 0; workSec = 0; workT = 0; lastMark = 0; }
+        mode = "idle"; stopTickIfIdle(); render(); return;
+      }
       if (restT <= 3) tickBeep();
       updateClock();
     } else stopTickIfIdle();
@@ -337,21 +333,46 @@ function stopTickIfIdle(){ if (mode === "idle") { clearInterval(tick); tick = nu
 function updateClock(){
   const el = document.getElementById("clock");
   if (!el) return;
-  if (mode === "work") el.textContent = plan.workSec ? mmss(workT) : mmss(workSec);
+  if (mode === "work") el.textContent = plan.matchMode ? mmss(workT) : mmss(workSec);
   else if (mode === "rest") el.textContent = restT;
 }
 function startRound(){
   initAudio();
   mode = "work";
-  if (plan.workSec) workT = plan.workSec; else workSec = 0;
+  if (plan.matchMode) { const b = curBlock(); workT = b.capSec; workSec = 0; lastMark = 0; }
+  else workSec = 0;
   ensureTick(); render();
 }
 function finishRound(elapsed){
   initAudio();
+  if (plan.matchMode) {                       // 피리어드 안에서는 쉬지 않고 이어간다
+    roundSecs.push(workSec - lastMark);
+    lastMark = workSec;
+    doneRounds++;
+    if (doneRounds >= plan.rounds) { blockDone(true); return; }
+    render(); return;
+  }
   roundSecs.push(elapsed);
   doneRounds++;
   if (doneRounds < plan.rounds) { mode = "rest"; restT = plan.rest; ensureTick(); }
-  else { mode = "idle"; stopTickIfIdle(); if (plan.prog && !result) result = "success"; }
+  else {
+    mode = "idle"; stopTickIfIdle();
+    if (plan.judge && !result) {               // 3세트 합계가 제한시간 안이면 성공
+      const sum = roundSecs.reduce((a,b) => a+b, 0);
+      result = (plan.capSec && sum <= plan.capSec) ? "success" : "fail";
+    }
+  }
+  render();
+}
+function blockDone(ok){
+  const b = curBlock();
+  blockResults.push({ label:b.label, ok, used:b.capSec - Math.max(0, workT), sets:doneRounds });
+  if (blockIdx < plan.blocks.length - 1) {
+    pendingAdvance = true; mode = "rest"; restT = plan.rest; ensureTick();
+  } else {
+    mode = "idle"; ended = true; stopTickIfIdle();
+    result = blockResults.every(x => x.ok) ? "success" : "fail";
+  }
   render();
 }
 function skipRest(){ mode = "idle"; restT = 0; stopTickIfIdle(); render(); }
@@ -392,24 +413,18 @@ function saveLog(){
   const entry = {
     date: todayKey, type: plan.type, title: plan.title, rounds: doneRounds, target: plan.rounds,
     loadW: plan.loadW || null,
-    feel, result: plan.prog ? result : null,
+    feel, result: plan.judge ? result : null,
+    capSec: plan.capSec || null,
+    blocks: plan.matchMode ? blockResults : null,
     durSec: totalSec, kcal: kcalNow(totalSec), weight: profile.weight, roundSecs,
     hrAvg: avgOf(hrSamples) ? Math.round(avgOf(hrSamples)) : null,
     hrMax: hrSamples.length ? Math.max(...hrSamples) : null
   };
   logs = [entry, ...logs.filter(l => l.date !== todayKey)];
   localStorage.setItem(KEY_LOGS, JSON.stringify(logs));
-  // 진급 판정: 성공 → 라운드 +1, 최대 라운드에서 성공 → 무게 진급 & 라운드 리셋
-  if (plan.prog && result === "success") {
-    if (plan.rounds < plan.maxRounds) {
-      levels[plan.type] = (levels[plan.type] || 0) + 1;
-    } else if (plan.type === "KB" && (levels.KBW || 16) < 32) {
-      levels.KBW = (levels.KBW || 16) + 2;
-      levels.KB = 0;
-    } else if (plan.type === "SNA" && (levels.BBW || 17) < 22) {
-      levels.BBW = 22;
-      levels.SNA = 0;
-    }
+  // 진급 판정: 매치테스트 3피리어드 전부 통과 → 백 무게 +5kg
+  if (plan.matchMode && result === "success") {
+    levels.BBW = BAG() + 5;
     localStorage.setItem(KEY_LEVELS, JSON.stringify(levels));
   }
   savedToday = true; render();
@@ -525,19 +540,33 @@ function render(){
 
   let body = "";
   if (view === "today") {
-    const moves = plan.moves.map(m => `<div class="move"><b>${esc(m.n)}</b><span style="color:${plan.color};font-weight:700">${esc(m.r)}</span></div>`).join("");
+    const shown = plan.matchMode ? (curBlock() ? curBlock().moves : plan.moves) : plan.moves;
+    const moves = shown.map(m => `
+      <div class="move" style="display:block">
+        <div style="display:flex;justify-content:space-between;align-items:baseline">
+          <b>${esc(m.n)}</b><span style="color:${plan.color};font-weight:700">${esc(m.r)}</span>
+        </div>
+        ${m.cue ? `<div style="font-size:13px;color:#9BA0A6;line-height:1.5;margin-top:5px">${esc(m.cue)}</div>` : ""}
+        ${m.catch ? `<div style="font-size:12.5px;color:#7E858C;line-height:1.5;margin-top:4px;padding-left:9px;border-left:2px solid #3A3F45">${esc(CUE_CATCH)}</div>` : ""}
+      </div>`).join("");
 
     // ── 카운터 카드
     let counter = "";
     if (plan.rounds > 0) {
       let inner = "";
       if (mode === "work") {
-        const isBB = !!plan.workSec;
-        inner = `<div class="label" style="color:${plan.color}">${plan.unit} ${doneRounds+1} ${isBB ? "— 최대한 여러 바퀴" : "진행 중"}</div>
-          <div class="big" id="clock">${isBB ? mmss(workT) : mmss(workSec)}</div>
-          ${isBB
-            ? `<button class="link" onclick="finishRound(${plan.workSec}-workT)">조기 종료</button>`
-            : `<button class="primary" style="background:${plan.color}" onclick="finishRound(workSec)">라운드 완료</button>`}`;
+        if (plan.matchMode) {
+          const b = curBlock();
+          inner = `<div class="label" style="color:${plan.color}">${b.label} · 남은 시간</div>
+            <div class="big" id="clock" style="color:${workT <= 30 ? "#C0392B" : "#EDEEF0"}">${mmss(workT)}</div>
+            <div class="sub">${doneRounds} / ${plan.rounds} 세트 완료 · 쉬지 말고 이어간다</div>
+            <button class="primary" style="background:${plan.color}" onclick="finishRound(0)">${doneRounds+1}세트 완료</button>`;
+        } else {
+          inner = `<div class="label" style="color:${plan.color}">${plan.unit} ${doneRounds+1} 진행 중</div>
+            <div class="big" id="clock">${mmss(workSec)}</div>
+            ${plan.capSec ? `<div class="sub">3세트 합계 ${mmss(plan.capSec)} 안이 목표 · 지금까지 ${mmss(roundSecs.reduce((a,b)=>a+b,0) + workSec)}</div>` : ""}
+            <button class="primary" style="background:${plan.color}" onclick="finishRound(workSec)">${plan.unit} 완료</button>`;
+        }
       } else if (mode === "rest") {
         const mx = hrMaxCalc();
         const ready = mx ? Math.round(mx * 0.7) : null;
@@ -550,7 +579,14 @@ function render(){
           ${readyLine}
           <button class="link" onclick="skipRest()">건너뛰고 시작</button>`;
       } else if (!allDone()) {
-        inner = `<div class="label">${plan.unit}</div>
+        const bLine = plan.matchMode
+          ? `<div class="sub" style="margin-bottom:6px">${plan.blocks.map((b,i) => {
+              const r = blockResults[i];
+              return `<span style="color:${r ? (r.ok ? "#5B8266" : "#C0392B") : (i === blockIdx ? "#F2B705" : "#5A5F66")};font-weight:700">${i+1}</span>`;
+            }).join(" · ")} &nbsp;${curBlock() ? curBlock().label + " 제한 " + mmss(curBlock().capSec) : ""}</div>`
+          : "";
+        inner = `<div class="label">${plan.matchMode ? curBlock().label : plan.unit}</div>
+          ${bLine}
           <div class="big">${doneRounds}<small> / ${plan.rounds}</small></div>
           ${totalSec > 0 ? `<div class="sub">경과 ${mmss(totalSec)}${kcalNow(totalSec) !== null ? " · 약 "+kcalNow(totalSec)+" kcal" : ""}</div>` : ""}
           <button class="primary" style="background:${plan.color}" onclick="startRound()">${plan.unit} ${doneRounds+1} 시작</button>
@@ -561,18 +597,21 @@ function render(){
         let after = "";
         if (!savedToday) {
           let judge = "";
-          if (plan.prog) {
+          if (plan.judge) {
             const btn = (v, label, color) =>
               `<button class="feel" style="${result===v ? "background:"+color+";color:#141517;border-color:"+color : ""}" onclick="result='${v}';render()">${label}</button>`;
-            const nextMsg = result === "success"
-              ? (plan.rounds < plan.maxRounds
-                  ? `다음 세션부터 ${plan.rounds+1}라운드로 진급 ⬆️`
-                  : (plan.type === "KB" && plan.kbW < 32
-                      ? `무게 진급 🏆 다음부터 ${plan.kbW+2}kg · 5라운드부터 다시`
-                      : plan.type === "SNA" && plan.bbW < 22
-                      ? `백 진급 🏆 다음부터 22kg · 4라운드부터 다시`
-                      : "최대 단계 도달 — 여기가 정상이다"))
-              : result === "fail" ? `${plan.rounds}라운드 유지 — 다음에 다시 도전` : "성공/실패를 골라줘";
+            const sum = roundSecs.reduce((a,b) => a+b, 0);
+            let nextMsg;
+            if (plan.matchMode) {
+              const detail = blockResults.map(b => `${b.label} ${mmss(b.used)} ${b.ok ? "✓" : "✗"}`).join(" · ");
+              nextMsg = result === "success"
+                ? `세 피리어드 모두 통과 🏆 다음부터 백 ${BAG()+5}kg`
+                : `${detail || "미완주"} — 통과 못한 피리어드가 다음 주 훈련 초점이야`;
+            } else {
+              nextMsg = result === "success"
+                ? `합계 ${mmss(sum)} · 제한 ${mmss(plan.capSec)} 통과 ✓ 매치테스트에서 이 피리어드는 넘길 수 있어`
+                : `합계 ${mmss(sum)} · 제한 ${mmss(plan.capSec)}보다 ${mmss(Math.max(0, sum - plan.capSec))} 초과 — 휴식을 1분보다 짧게 가져가는 게 다음 과제`;
+            }
             judge = `<div class="feels">${btn("success","성공 ✓","#F2B705")}${btn("fail","실패 ✗","#8B8E94")}</div>
               <div class="sub" style="margin-bottom:10px">${nextMsg}</div>`;
           } else {
@@ -703,7 +742,9 @@ function render(){
           <div class="badge" style="background:${plan.color};font-size:${plan.weight?15:20}px">${plan.weight || "휴"}</div>
           <div>
             <div class="title">${esc(plan.title)}</div>
-            ${plan.rounds>0 ? `<div class="sub">${plan.rounds}${plan.unit}${plan.workSec ? " × "+plan.workSec/60+"분" : ""} · 사이 휴식 ${plan.rest}초</div>` : ""}
+            ${plan.rounds>0 ? `<div class="sub">${plan.matchMode
+              ? `3피리어드 · 피리어드당 3세트 · 사이 휴식 ${plan.rest}초`
+              : `${plan.rounds}${plan.unit}${plan.capSec ? " · 합계 목표 "+mmss(plan.capSec) : ""} · 세트 사이 휴식 최대 ${plan.rest}초`}</div>` : ""}
           </div>
         </div>
         ${moves}
