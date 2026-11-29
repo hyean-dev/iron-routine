@@ -1,4 +1,4 @@
-package com.hyeandev.ironroutine
+package com.hyeandev.pulsewave
 
 import android.Manifest
 import android.content.Context
@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
@@ -37,22 +38,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.core.content.ContextCompat
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.hyeandev.ironroutine.health.HealthWriter
-import com.hyeandev.ironroutine.model.Program
-import com.hyeandev.ironroutine.ui.AppViewModel
-import com.hyeandev.ironroutine.ui.HistoryScreen
-import com.hyeandev.ironroutine.ui.HomeScreen
-import com.hyeandev.ironroutine.ui.IronTheme
-import com.hyeandev.ironroutine.ui.Palette
-import com.hyeandev.ironroutine.ui.ResultScreen
-import com.hyeandev.ironroutine.ui.SettingsScreen
-import com.hyeandev.ironroutine.ui.WorkoutScreen
+import com.hyeandev.pulsewave.health.HealthWriter
+import com.hyeandev.pulsewave.hr.HeartRateMonitor
+import com.hyeandev.pulsewave.model.AppState
+import com.hyeandev.pulsewave.ui.AppViewModel
+import com.hyeandev.pulsewave.ui.HistoryScreen
+import com.hyeandev.pulsewave.ui.HomeScreen
+import com.hyeandev.pulsewave.ui.IronTheme
+import com.hyeandev.pulsewave.ui.Palette
+import com.hyeandev.pulsewave.ui.ResultScreen
+import com.hyeandev.pulsewave.ui.ReviewScreen
+import com.hyeandev.pulsewave.ui.SessionScreen
+import com.hyeandev.pulsewave.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,9 +87,9 @@ fun App(vm: AppViewModel) {
     val st by vm.state.collectAsStateWithLifecycle()
     val hr by vm.hr.state.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
-    val rest by vm.rest.collectAsStateWithLifecycle()
     val result by vm.result.collectAsStateWithLifecycle()
-    val healthOk by vm.healthGranted.collectAsStateWithLifecycle()
+    val healthOk by vm.healthOk.collectAsStateWithLifecycle()
+    val week by vm.weekMinutes.collectAsStateWithLifecycle()
     val msg by vm.message.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -99,7 +101,6 @@ fun App(vm: AppViewModel) {
         }
     }
 
-    // 운동 중엔 화면 꺼지지 않게
     val view = LocalView.current
     val active = st.draft != null
     DisposableEffect(active) {
@@ -141,9 +142,7 @@ fun App(vm: AppViewModel) {
             onDismissRequest = { vm.dismissUpdate() },
             title = { Text("새 버전 ${rel.name}") },
             text = { Text("받은 APK 파일을 열어 설치하면 기록은 그대로 유지돼.") },
-            confirmButton = {
-                TextButton(onClick = { openUrl(ctx, rel.apkUrl ?: rel.pageUrl); vm.dismissUpdate() }) { Text("받기") }
-            },
+            confirmButton = { TextButton(onClick = { openUrl(ctx, rel.apkUrl ?: rel.pageUrl); vm.dismissUpdate() }) { Text("받기") } },
             dismissButton = { TextButton(onClick = { vm.dismissUpdate() }) { Text("나중에") } },
         )
     }
@@ -155,35 +154,44 @@ fun App(vm: AppViewModel) {
             BackHandler { vm.dismissResult() }
             ResultScreen(res, st) { vm.dismissResult() }
         }
-        draft != null -> WorkoutScreen(
+        draft != null && draft.finishedMs != null -> ReviewScreen(
             draft = draft,
-            hr = hr,
+            suggestion = vm::lastRepsFor,
+            onRep = vm::setRep,
+            onSave = vm::saveSession,
+            onResume = vm::resumeTimer,
+            onDiscard = vm::discardSession,
+        )
+        draft != null -> SessionScreen(
+            draft = draft,
             now = now,
-            rest = rest,
-            onTap = vm::tapSet,
-            onWeight = vm::changeWeight,
-            onFinish = vm::finishWorkout,
-            onDiscard = vm::discardWorkout,
-            onAddRest = { vm.addRest(30) },
-            onSkipRest = vm::skipRest,
+            hr = hr,
+            hrMax = vm.hrMax(),
+            suggestion = vm::lastRepsFor,
+            onRep = vm::setRep,
+            onPause = vm::togglePause,
+            onSkip = vm::skipSegment,
+            onFinish = vm::finishTimer,
             onConnectHr = connectHr,
         )
-        else -> MainTabs(vm, st, hr, healthOk, update != null, connectHr, scanHr, requestHealth)
+        else -> MainTabs(vm, st, hr, healthOk, week, update != null, connectHr, scanHr, requestHealth)
     }
 }
 
 @Composable
 private fun MainTabs(
     vm: AppViewModel,
-    st: com.hyeandev.ironroutine.model.AppState,
-    hr: com.hyeandev.ironroutine.hr.HeartRateMonitor.State,
+    st: AppState,
+    hr: HeartRateMonitor.State,
     healthOk: Boolean,
+    week: Pair<Int, Boolean>,
     hasUpdate: Boolean,
     connectHr: () -> Unit,
     scanHr: () -> Unit,
     requestHealth: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(tab) { if (tab == 0) vm.refreshWeek() }
     val itemColors = NavigationBarItemDefaults.colors(
         selectedIconColor = Palette.Kb,
         selectedTextColor = Palette.Kb,
@@ -204,9 +212,9 @@ private fun MainTabs(
     ) { padding ->
         when (tab) {
             0 -> HomeScreen(
-                st = st, hr = hr, healthOk = healthOk, weekCount = vm.weekCount(), hasUpdate = hasUpdate,
-                onStart = vm::startWorkout,
-                onSwapDay = { vm.setNextDay(Program.other(st.nextDay)) },
+                st = st, hr = hr, healthOk = healthOk, week = week, hasUpdate = hasUpdate,
+                onStart = vm::startSession,
+                onWeight = vm::changeWeight,
                 onConnectHr = connectHr,
                 onDisconnectHr = vm::disconnectHr,
                 onHealth = requestHealth,
@@ -216,7 +224,8 @@ private fun MainTabs(
             1 -> HistoryScreen(st, healthOk, onResync = { vm.sync(it) }, onDelete = vm::deleteSession, padding = padding)
             else -> SettingsScreen(
                 st = st, hr = hr, healthOk = healthOk,
-                onAdjust = { id, w, r -> vm.adjustState(id, w, r) },
+                onLevel = vm::changeLevel,
+                onWeight = vm::changeWeight,
                 onSettings = { f -> vm.updateSettings(f) },
                 onScanHr = scanHr,
                 onForgetHr = vm::forgetHr,

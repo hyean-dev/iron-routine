@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "IronRoutine"
+rootProject.name = "PulseWave"
 include(":app")

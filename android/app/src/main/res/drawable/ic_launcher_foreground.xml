@@ -1,23 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 케틀벨 실루엣 (108dp 어댑티브 아이콘, 안전영역 66dp 안) -->
+<!-- 심박 파형 (108dp 어댑티브 아이콘, 안전영역 66dp 안) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 손잡이 -->
     <path
-        android:pathData="M42,52 L42,42 Q42,32 52,32 L56,32 Q66,32 66,42 L66,52"
+        android:pathData="M24,56 L38,56 L44,44 L52,70 L60,34 L66,56 L84,56"
         android:strokeColor="#F2B705"
         android:strokeWidth="6"
         android:strokeLineCap="round"
+        android:strokeLineJoin="round"
         android:fillColor="#00000000" />
-    <!-- 몸통 -->
-    <path
-        android:pathData="M54,44 a20,20 0 1,0 0.01,0 z"
-        android:fillColor="#F2B705" />
-    <!-- 바닥 -->
-    <path
-        android:pathData="M42,80 L66,80 L64,83 L44,83 z"
-        android:fillColor="#F2B705" />
 </vector>

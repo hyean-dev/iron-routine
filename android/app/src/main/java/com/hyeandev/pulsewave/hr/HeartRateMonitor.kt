@@ -1,4 +1,4 @@
-package com.hyeandev.ironroutine.hr
+package com.hyeandev.pulsewave.hr
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
@@ -17,7 +17,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
-import com.hyeandev.ironroutine.model.HeartRateParser
+import com.hyeandev.pulsewave.model.HeartRate
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -198,7 +198,7 @@ class HeartRateMonitor(private val context: Context) {
     }
 
     private fun onHr(value: ByteArray) {
-        val bpm = HeartRateParser.parse(value) ?: return
+        val bpm = HeartRate.parse(value) ?: return
         _state.value = _state.value.copy(status = Status.CONNECTED, bpm = bpm)
         _samples.tryEmit(bpm)
     }

@@ -17,10 +17,10 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- 헬스 커넥트 쓰기 -->
+    <!-- 헬스 커넥트: 운동·심박 쓰기, 주간 운동 시간용 운동 기록 읽기 -->
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
     <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
-    <uses-permission android:name="android.permission.health.WRITE_ACTIVE_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
@@ -30,8 +30,8 @@
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Iron Routine"
-        android:theme="@style/Theme.IronRoutine">
+        android:label="Pulse Wave"
+        android:theme="@style/Theme.PulseWave">
 
         <activity
             android:name=".MainActivity"

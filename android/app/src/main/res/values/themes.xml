@@ -2,7 +2,7 @@
 <resources>
     <color name="bg">#141517</color>
     <color name="kb">#F2B705</color>
-    <style name="Theme.IronRoutine" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.PulseWave" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:colorAccent">@color/kb</item>
     </style>

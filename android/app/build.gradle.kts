@@ -10,11 +10,11 @@ plugins {
 val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
-    namespace = "com.hyeandev.ironroutine"
+    namespace = "com.hyeandev.pulsewave"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.hyeandev.ironroutine"
+        applicationId = "com.hyeandev.pulsewave"
         minSdk = 28
         targetSdk = 36
         versionCode = buildNumber

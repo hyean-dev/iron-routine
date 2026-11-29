@@ -29,13 +29,13 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk IronRoutine-v1.0.${{ github.run_number }}.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk PulseWave-v1.0.${{ github.run_number }}.apk
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Iron Routine v1.0.${{ github.run_number }}
-          files: IronRoutine-v1.0.${{ github.run_number }}.apk
+          name: Pulse Wave v1.0.${{ github.run_number }}
+          files: PulseWave-v1.0.${{ github.run_number }}.apk
           make_latest: true
           body: |
             휴대폰에서 아래 APK를 받아 설치하세요. 기존 앱 위에 덮어 설치하면 기록이 유지됩니다.

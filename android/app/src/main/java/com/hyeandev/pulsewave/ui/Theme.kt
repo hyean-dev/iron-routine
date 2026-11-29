@@ -1,4 +1,4 @@
-package com.hyeandev.ironroutine.ui
+package com.hyeandev.pulsewave.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme

@@ -1,4 +1,4 @@
-package com.hyeandev.ironroutine.data
+package com.hyeandev.pulsewave.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,7 +28,7 @@ object UpdateChecker {
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val a = assets.getJSONObject(i)
-                        if (a.getString("name").endsWith(".apk")) apk = a.getString("browser_download_url")
+                        if (a.getString("name").endsWith(".apk") && a.getString("name").startsWith("PulseWave")) apk = a.getString("browser_download_url")
                     }
                 }
                 Release(code, tag, apk, o.getString("html_url"))
